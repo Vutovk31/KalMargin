@@ -58,3 +58,21 @@ test('partial invalid results block exports; corrupted prices cannot escape', ()
     assert.throws(() => assertExport(state));
   }
 });
+
+test('brand floors, higher user targets, whole rubles and export eligibility', () => {
+  for (const input of [{ brand: 'gigant' }, { name: 'Inforce Инструмент' }, { brand: 'other', name: 'GIGANT Лом' }]) {
+    for (const target of ['0', '15', '20', '25']) {
+      const r = calculateRow({ ...row('1467.99', '1045', '1'), ...input }, target);
+      assert.equal(r.effectiveTarget, target === '25' ? '25' : '20');
+      assert.equal(r.final, target === '25' ? 1394 : 1307);
+      assert.equal(r.belowTarget, false);
+    }
+  }
+  assert.equal(calculateRow({ ...row(), name: 'GIGANTIC tool' }, '15').effectiveTarget, '15');
+  const s = calculate([{ ...row('1818', '1601.34', '1'), code: 'ordinary' }, { ...row('1467', '1045', '1'), name: 'Gigant Лом' }], '15');
+  assert.equal(s.out[0].belowTarget, true);
+  assert.equal(s.summary.sum, '1307'); assert.equal(s.summary.cost, '1045');
+  assert.equal(s.summary.before, '1467');
+  const boundary = calculateRow({ ...row('100', '80.000001', '1'), brand: 'INFORCE' }, '15');
+  assert.equal(boundary.belowTarget, true); // Do not use rounded display percentages.
+});

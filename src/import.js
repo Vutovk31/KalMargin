@@ -14,6 +14,12 @@ export function locate(rows) {
     });
     if (Object.keys(map).length === 4) {
       if (duplicates.length) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначные обязательные колонки: ' + duplicates.join(', '));
+      const optional = { name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'] };
+      for (const [key, names] of Object.entries(optional)) {
+        const matches = (rows[r] || []).map((value, c) => names.includes(norm(value)) ? c : -1).filter(c => c >= 0);
+        if (matches.length > 1) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначная колонка: ' + key);
+        if (matches.length) map[key] = matches[0];
+      }
       return { row: r, map };
     }
   }

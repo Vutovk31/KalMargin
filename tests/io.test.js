@@ -12,9 +12,9 @@ for (const ext of ['xls', 'xlsx']) test('real binary synthetic ' + ext + ' impor
   const state = calculate(imported.records, '15', imported);
   assert.equal(state.errors.length, 0);
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  for (let r = 2; r <= 5; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out[r - 2].final); }
+  for (let r = 2; r <= 3; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
   assert.equal(wb.Sheets['Результат'].A3.t, 's'); assert.equal(wb.Sheets['Результат'].A3.f, undefined);
-  assert.match(csv(state), /'=/); assert.match(clipboard(state), /'=/);
+  assert.ok(!csv(state).includes('SUM')); assert.ok(!clipboard(state).includes('loss'));
   for (const line of clipboard(state).split('\n').slice(1)) assert.match(line.split('\t')[1], /^[1-9]\d*$/);
   const privateReport = diagnostics(state);
   assert.ok(!privateReport.includes('495.123456')); assert.ok(!privateReport.includes('00123'));
@@ -67,4 +67,27 @@ test('rejected inputs are included only in commercial diagnostics', () => {
   assert.ok(!redacted.includes('private-sku')); assert.ok(!redacted.includes('0.123456'));
   const full = JSON.parse(diagnostics(state, { commercial: true }));
   assert.equal(full.errors[0].input.cost, '0.123456'); assert.equal(full.errors[0].sku, 'private-sku');
+});
+test('brand names survive workbook import; all export channels exclude below-floor rows', () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара', 'Название товара', 'Бренд'],
+    ['ordinary', 1, '1818.00', '1601.34', 'Other tool', ''],
+    ['protected', 1, '1467.00', '1045.00', 'Gigant tool', ''],
+    ['explicit', 1, '1253.00', '556.87', 'Tool', 'inforce'],
+    ['below', 1, '100', '80.000001', 'INFORCE tool', ''],
+    ['=safe', 1, '100', '50', 'Other', '']
+  ]), 'Order');
+  const imported = readWorkbook(XLSX, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  const state = calculate(imported.records, '15');
+  assert.equal(state.errors.length, 0);
+  const output = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  const rows = XLSX.utils.sheet_to_json(output.Sheets['Результат'], { header: 1 });
+  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1307], ['explicit', 697], ['=safe', 59]]);
+  assert.match(csv(state), /'=safe/);
+  for (const text of [csv(state), clipboard(state)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
+  for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.2)); }
+  const empty = calculate([{ code: 'none', qty: 1, price: 100, cost: 90 }], '15');
+  for (const fn of [csv, clipboard, x => resultBook(XLSX, x)]) assert.throws(() => fn(empty), /Нет товаров/);
+  assert.equal(empty.summary.sum, '0');
 });

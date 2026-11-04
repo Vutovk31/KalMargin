@@ -8,6 +8,11 @@ for (const target of ['15', '0', '99.99']) test(`provided real workbook: indepen
   await page.locator('#calc').click();
   await expect(page.locator('#results')).toBeVisible();
   if (await page.locator('#risk-control').isVisible()) await page.locator('#accept-risk').check();
+  if (await page.locator('#download').isDisabled()) {
+    await expect(page.locator('#visible-count')).toContainText('В экспорт: 0');
+    await expect(page.locator('#sum')).toHaveText('0 ₽');
+    return;
+  }
   const pending = page.waitForEvent('download');
   await page.locator('#download').click();
   const path = await (await pending).path();

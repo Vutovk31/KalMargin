@@ -1,4 +1,4 @@
-import { assertExport, assertPriceRows } from './core.js';
+import { exportableRows, assertPriceRows } from './core.js';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
@@ -6,14 +6,14 @@ export function safeText(value) {
 }
 const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
 export function resultRows(state) {
-  assertExport(state);
-  return [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...state.out.map(x => [safeText(x.code), x.final, x.finalMargin])];
+  const eligible = exportableRows(state);
+  return [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [safeText(x.code), x.final, x.finalMargin])];
 }
 export function csv(state) { return '\uFEFF' + resultRows(state).map(r => r.map(quote).join(';')).join('\r\n'); }
 export function clipboard(state) { return resultRows(state).map(r => r.join('\t')).join('\n'); }
 export function resultBook(XLSX, state) {
-  assertExport(state);
-  const rows = [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...state.out.map(x => [x.code, x.final, x.finalMargin / 100])];
+  const eligible = exportableRows(state);
+  const rows = [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [x.code, x.final, x.finalMargin / 100])];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
   for (let r = 1; r < rows.length; r++) {
     sheet[XLSX.utils.encode_cell({ r, c: 0 })].t = 's';

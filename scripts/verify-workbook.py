@@ -1,5 +1,6 @@
 """Independent acceptance oracle; never prints commercial values or source filename."""
 import sys
+import re
 from io import BytesIO
 from pathlib import Path
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, getcontext
@@ -25,9 +26,13 @@ for sheet in source:
                 qty = Decimal(str(row[columns['Кол-во']]))
                 cap = int(price.to_integral_value(rounding=ROUND_FLOOR))
                 assert cap >= 1, 'Source needs an impossible positive whole-ruble price'
-                minimum = max(1, int((cost / (1-target/100)).to_integral_value(rounding=ROUND_CEILING)))
+                brand_text = ' '.join(str(row[values.index(name)]) for name in ['Название товара', 'Бренд'] if name in values)
+                floor = max(target, Decimal(20)) if re.search(r'(?<![^\W_])(?:GIGANT|INFORCE)(?![^\W_])', brand_text, re.I) else target
+                minimum = max(1, int((cost / (1-floor/100)).to_integral_value(rounding=ROUND_CEILING)))
                 final = min(cap, minimum)
-                expected.append(final)
+                if final * (1-floor/100) < cost:
+                    continue
+                expected.append((str(row[columns['Код товара']]), final, floor, cost))
                 summary_before += price * qty
                 summary_after += final * qty
                 summary_cost += cost * qty
@@ -38,7 +43,9 @@ assert expected, 'No source rows found'
 output = openpyxl.load_workbook(BytesIO(Path(export_path).read_bytes()), data_only=False)
 result = output['Результат']
 assert result.max_row == len(expected) + 1, 'Output row count mismatch'
-for index, final in enumerate(expected, 2):
+for index, (code, final, floor, cost) in enumerate(expected, 2):
+    assert str(result.cell(index, 1).value) == code, 'SKU mismatch'
+    assert Decimal(final) * (1-floor/100) >= cost, 'Below margin floor'
     cell = result.cell(index, 2)
     assert cell.data_type == 'n', 'Output price is not numeric'
     assert isinstance(cell.value, int) and cell.value >= 1, 'Fractional or nonpositive output price'

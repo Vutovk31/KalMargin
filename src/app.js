@@ -1,4 +1,4 @@
-import { calculate, assertExport, DEFAULT_TARGET, VERSION, RULES } from './core.js';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js';
 import { LIMITS } from './import.js';
 import { csv, clipboard, resultBook, diagnostics } from './export.js';
 const $ = id => document.getElementById(id);
@@ -108,15 +108,14 @@ function renderTable() {
   for (const x of rows.slice(0, 500)) {
     const tr = document.createElement('tr');
     if (x.belowTarget) tr.className = 'risk';
-    for (const value of [x.code, x.price, String(x.final), pct(x.currentMargin), pct(x.finalMargin), x.reason]) {
+    for (const value of [x.code, x.price, String(x.final), pct(x.currentMargin), pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     $('tbody').append(tr);
   }
-  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. Экспорт содержит все ${state.out.length} позиций.`;
+  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; исключено ниже порога: ${state.out.filter(x => x.belowTarget).length}.`;
 }
 function render() {
-  assertExport(state);
   const s = state.summary;
   $('sum').textContent = money(s.sum); $('cost').textContent = money(s.cost);
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
@@ -127,13 +126,15 @@ function render() {
   }
   const risky = state.out.filter(x => x.belowTarget).length;
   const warnings = state.warnings || [];
-  $('warnings').textContent = `Ниже цели: ${risky}. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `Строка ${x.sourceRow}: ${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
+  $('warnings').textContent = `Ниже цели: ${risky}. Эти позиции исключены из экспорта. GIGANT и INFORCE: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `Строка ${x.sourceRow}: ${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   $('risk-control').classList.toggle('hidden', !risky && !warnings.length);
+  for (const id of ['download', 'csv', 'copy']) $(id).disabled = !state.out.some(x => !x.belowTarget);
   renderTable(); $('results').classList.remove('hidden');
 }
 function authorize() {
   if (!state || state.errors?.length) throw new Error('Выполните корректный расчёт');
+  exportableRows(state);
   if ((state.out.some(x => x.belowTarget) || state.warnings?.length) && !$('accept-risk').checked) throw new Error('Подтвердите экспорт с предупреждениями');
 }
 function save(data, type, name) {
