@@ -155,7 +155,7 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await expect(page.locator('#tbody tr')).toHaveCount(3);
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(2)).toHaveText('1308');
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(5)).toHaveText('20%');
-  await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; исключено ниже порога: 1');
+  await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; исключено по порогу или запасу: 1');
   await expect(page.locator('#sum')).toHaveText('2006 ₽');
   await expect(page.locator('#accept-risk')).toBeHidden();
   const output = XLSX.read(await download(page, '#download'), { type: 'buffer' });
@@ -169,4 +169,27 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await expect(page.locator('#csv')).toBeDisabled();
   await expect(page.locator('#copy')).toBeDisabled();
   await expect(page.locator('#sum')).toHaveText('0 ₽');
+});
+
+test('duplicate SKU requires confirmation before automatic export; new target clears output', async ({ page }) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'],
+    ['dup', 1, 100, 50], ['dup', 2, 100, 50]
+  ]), 'Order');
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#calc').click();
+  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('#accept-risk')).toBeVisible();
+  await expect(page.locator('#download')).toBeDisabled();
+  const pending = page.waitForEvent('download');
+  await page.locator('#accept-risk').check();
+  const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(output.Sheets['Результат'].B2.v).toBe(60);
+  expect(output.Sheets['Результат'].B3.v).toBe(60);
+  await page.locator('#target').fill('20');
+  await expect(page.locator('#download')).toBeDisabled();
+  await expect(page.locator('#copy')).toBeDisabled();
+  await expect(page.locator('#results')).toBeHidden();
 });
