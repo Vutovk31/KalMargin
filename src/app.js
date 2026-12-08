@@ -1,13 +1,14 @@
-import { calculate, exportableRows, targetValue, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.2.0';
-import { LIMITS, readWorkbook } from './import.js?v=0.2.0';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.2.0';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.2.0';
+import { calculate, exportableRows, targetValue, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.0';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.0';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.0';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.0';
+import { orderMetrics, compareScenarios, batchState, needsReview } from './workspace.js?v=0.3.0';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
 const TARGET_KEY = 'kalmargin.target.v1';
 const HISTORY_KEY = 'kalmargin.history-enabled.v1';
-let historyEpoch = 0;
+let historyEpoch = 0, batchBusy = false, batchGeneration = 0, batchItems = [];
 function historyEnabled() {
   try { return $('history-enabled').checked && localStorage.getItem(HISTORY_KEY) === 'yes'; }
   catch { return false; }
@@ -95,8 +96,10 @@ const empty = id => $(id).replaceChildren();
 function progress(message) { $('calc-progress').textContent = message; }
 function error(message) { $('error').textContent = message; $('error').classList.remove('hidden'); progress('Не удалось выполнить операцию: ' + message.split('\n')[0]); }
 function clearError() { $('error').classList.add('hidden'); }
-function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy; }
+function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy || batchBusy; $('batch-run').disabled = batchBusy || busy || !window.XLSX || !$('batch-files').files.length; }
 function invalidate() {
+  if (batchBusy) { batchGeneration++; batchBusy = false; $('batch-status').textContent = 'Пакетная обработка остановлена изменением основного расчёта.'; }
+  empty('scenario-body'); $('scenario-status').textContent = 'Выполните расчёт заказа.';
   generation++;
   autoDownloaded = false;
   busy = false;
@@ -161,7 +164,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.2.0', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.0', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -201,7 +204,7 @@ async function parse(buffer, sheet, id) {
   }
 }
 async function run() {
-  if (!selected || worker || busy) return;
+  if (!selected || worker || busy || batchBusy) return;
   const file = selected;
   invalidate(); clearError();
   const id = generation;
@@ -272,6 +275,8 @@ function renderTable() {
 }
 function render() {
   const s = state.summary;
+  const whole=orderMetrics(state);
+  $('whole-before').textContent=money(whole.before); $('whole-after').textContent=money(whole.after); $('whole-discount').textContent=money(whole.discount); $('whole-margin').textContent=whole.margin===null?'—':pct(whole.margin); $('whole-discount-pct').textContent=pct(whole.discountPercent);
   $('sum').textContent = money(s.sum); $('cost').textContent = money(s.cost);
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
   $('discount-total').textContent = money(discountAmount(s.before, s.sum));
@@ -286,6 +291,91 @@ function render() {
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
+  empty('scenario-body'); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
+}
+function runScenarios() {
+  empty('scenario-body');
+  try {
+    if (!state || state.errors?.length) throw new Error('Сначала рассчитайте заказ.');
+    const targets = $('scenario-targets').value.split(/[;\s]+/).filter(Boolean).map(t=>t.replace(',','.'));
+    const rows = compareScenarios(state,targets);
+    for(const r of rows){
+      const tr=document.createElement('tr');
+      for(const v of [r.target+'%',money(r.after),money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]){
+        const td=document.createElement('td');td.textContent=v;tr.append(td);
+      }
+      const td=document.createElement('td'),button=document.createElement('button');
+      button.className='btn ghost';button.type='button';button.textContent='Применить';
+      button.addEventListener('click',()=>{
+        try {
+          if(!state||state.errors?.length) return;
+          const next=calculate(state.out,r.target,{file:state.file,sheet:state.sheet,warnings:state.warnings||[]});
+          if(next.errors.length) throw new Error('Ошибка сценария');
+          state=next;$('target').value=r.target;rememberTarget();$('accept-risk').checked=false;
+          autoDownloaded=true;render();progress('Сценарий '+r.target+'% применён. Скачайте Excel вручную.');void recordHistory(state);
+        }catch(e){error(e.message);}
+      });
+      td.append(button);tr.append(td);$('scenario-body').append(tr);
+    }
+    $('scenario-status').textContent='Сравнение всего заказа: исключённые товары остаются по исходной цене. Применение сценария не запускает автоскачивание.';
+  }catch(e){$('scenario-status').textContent=e.message;}
+}
+function renderBatch(){
+  empty('batch-list');
+  batchItems.forEach(item=>{
+    const row=document.createElement('div');row.className='history-item';
+    const info=document.createElement('div'), title=document.createElement('strong'), desc=document.createElement('p');
+    title.textContent=item.name;desc.textContent=item.status;info.append(title,desc);row.append(info);
+    if(item.state){
+      const actions=document.createElement('div');actions.className='actions';
+      const review=needsReview(item.state);
+      const check=document.createElement('input');check.type='checkbox';check.checked=$('auto-approve').checked;
+      const label=document.createElement('label');label.append(check,document.createTextNode(' Подтвердить предупреждения'));
+      const download=document.createElement('button');download.className='btn ghost';download.type='button';download.textContent='Excel';
+      const sync=()=>{download.disabled=!item.state.out.some(r=>!r.belowTarget)||(review&&!check.checked);};
+      check.addEventListener('change',sync);sync();
+      download.addEventListener('click',()=>{
+        try{
+          if(review&&!check.checked) throw new Error('Подтвердите предупреждения.');
+          const name=item.name.replace(/\.(xlsx|xls)$/i,'').replace(/[^\p{L}\p{N}_.()-]+/gu,'_').slice(0,120);
+          window.XLSX.writeFile(resultBook(window.XLSX,item.state),'KalMargin_'+name+'.xlsx');
+        }catch(e){desc.textContent='Ошибка экспорта: '+e.message;}
+      });
+      if(review) actions.append(label);
+      actions.append(download);row.append(actions);
+    }
+    $('batch-list').append(row);
+  });
+}
+async function runBatch(){
+  if(batchBusy||busy||worker||!window.XLSX)return;
+  const files=Array.from($('batch-files').files);
+  if(!files.length||files.length>10){$('batch-status').textContent='Выберите от 1 до 10 файлов.';return;}
+  if(files.reduce((sum,f)=>sum+f.size,0)>20*1024*1024){$('batch-status').textContent='Общий размер пакета не более 20 МБ.';return;}
+  const target=$('batch-target').value;
+  try{targetValue(target);}catch(e){$('batch-status').textContent=e.message;return;}
+  const id=++batchGeneration, gen=generation;
+  batchBusy=true;batchItems=[];renderBatch();update();
+  $('batch-status').textContent='Обработка '+files.length+' файлов…';
+  try{
+    for(const file of files){
+      if(id!==batchGeneration||gen!==generation)return;
+      const item={name:file.name,status:'Обработка…'};batchItems.push(item);renderBatch();
+      try{
+        if(!/\.(xls|xlsx)$/i.test(file.name)||file.size>LIMITS.bytes)throw new Error('Допустим XLS/XLSX до 5 МБ.');
+        const buffer=await readFileBuffer(file);
+        if(id!==batchGeneration||gen!==generation)return;
+        const imported=await parse(buffer,'',gen);
+        if(id!==batchGeneration||gen!==generation)return;
+        item.state=batchState(imported,target,file.name);
+        const m=orderMetrics(item.state);
+        item.status='Готово · '+m.eligible+'/'+m.count+' поз. · заказ '+money(m.after)+' · скидка '+money(m.discount)+(needsReview(item.state)?' · есть предупреждения':'');
+        if(historyEnabled())void recordHistory(item.state);
+      }catch(e){if(id!==batchGeneration||gen!==generation)return;item.status='Ошибка: '+e.message;}
+      renderBatch();
+    }
+    $('batch-status').textContent='Готово: '+batchItems.filter(i=>i.state).length+' из '+files.length+'. Каждый заказ скачивается отдельно.';
+  }finally{if(id===batchGeneration){batchBusy=false;update();}}
 }
 function authorize() {
   if (!state || state.errors?.length) throw new Error('Выполните корректный расчёт');
@@ -333,6 +423,13 @@ function save(data, type, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function action(fn) { return async () => { clearError(); try { await fn(); } catch (e) { error(e.message); } }; }
+$('scenario-run').addEventListener('click',runScenarios);
+$('batch-files').addEventListener('change',()=>{if(!batchBusy){batchItems=[];renderBatch();update();}});
+$('batch-run').addEventListener('click',()=>{void runBatch();});
+$('batch-clear').addEventListener('click',()=>{
+  if(batchBusy){batchGeneration++;batchBusy=false;worker?.terminate();worker=null;pendingReject?.(new Error('Пакет отменён'));pendingReject=null;}
+  batchItems=[];$('batch-files').value='';renderBatch();$('batch-status').textContent='Очередь очищена.';update();
+});
 $('file').addEventListener('change', e => choose(e.target.files[0]));
 $('calc').addEventListener('click', run);
 $('target').addEventListener('input', () => { invalidate(); rememberTarget(); });
@@ -383,5 +480,6 @@ for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) $('drop').add
 });
 loadPreferences();
 loadTarget();
+$('batch-target').value=$('target').value;
 ready();
 startHistory();

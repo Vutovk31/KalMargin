@@ -44,7 +44,7 @@ for (const ext of ['xlsx', 'xls']) test(`offline ${ext} import, typed XLSX, CSV 
   await expect(page.locator('#tbody tr')).toHaveCount(1);
   await page.locator('#search').fill(''); await page.locator('#only-risk').check();
   await expect(page.locator('#tbody tr')).toHaveCount(2);
-  await page.locator('summary').click();
+  await page.locator('#diagnostics-details summary').click();
   const report = JSON.parse((await download(page, '#report')).toString());
   expect(report.rows).toBeUndefined(); expect(report.file).toBeUndefined(); expect(report.processed).toBe(4);
   await page.locator('#commercial').check();
@@ -79,7 +79,7 @@ test('invalid import and changed target invalidate previous exports; diagnostics
   await upload(page, 'synthetic-invalid.xlsx');
   await expect(page.locator('#error')).toContainText('Ошибок: 2');
   await expect(page.locator('#results')).toBeHidden();
-  await page.locator('summary').click();
+  await page.locator('#diagnostics-details summary').click();
   const report = JSON.parse((await download(page, '#report')).toString());
   expect(report.rejected).toBe(2); expect(report.errors[0].code).toBe('PRICE_BELOW_RUBLE');
   expect(report).not.toHaveProperty('rows');

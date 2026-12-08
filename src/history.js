@@ -1,4 +1,4 @@
-import { calculate, assertExport, effectiveTarget, exact, RULES, VERSION } from './core.js?v=0.2.0';
+import { calculate, assertExport, effectiveTarget, exact, RULES, VERSION } from './core.js?v=0.3.0';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
