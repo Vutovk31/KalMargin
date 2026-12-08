@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Онлайн-калькулятор снижения цены до выбранной маржинальности">
-  <title>Калькулятор маржинальности · версия 0.3.3</title>
+  <title>Калькулятор маржинальности · версия 0.3.4</title>
   <style>
     :root{--bg:#edf3fa;--card:#fff;--text:#172033;--muted:#667085;--line:#d7e0ec;--primary:#405cf5;--danger:#e91e63;--success:#079455;--shadow:0 14px 35px rgba(35,55,90,.12)}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--text);background:radial-gradient(circle at 50% -10%,rgba(64,92,245,.13),transparent 35%),var(--bg)}
@@ -39,10 +39,10 @@ body{background:#f9f1f2;background-image:radial-gradient(ellipse at 12% 12%,#ffd
 /* Refined classic layout: preserve stable screen structure and interactions. */
 :root{--text:#23242b;--muted:#68636a;--line:#e2d8db;--primary:#c90c23;--card:#fff}
 /* Aurora: static gradient fallback and two slow compositor-friendly color layers. */
-body{background:#faf3f7;background-image:linear-gradient(125deg,#fff0d9 0%,#fce5e9 38%,#f4e7ff 74%,#fff4ed 100%);animation:none;isolation:isolate}
+body{background:#fdfafb;background-image:linear-gradient(125deg,#fff9ee 0%,#fff3f5 38%,#faf5ff 74%,#fffbf7 100%);animation:none;isolation:isolate}
 body::before,body::after{content:"";position:fixed;pointer-events:none;z-index:-1}
-body::before{inset:-14%;background:radial-gradient(ellipse at 13% 17%,rgba(255,193,73,.58) 0%,transparent 44%),radial-gradient(ellipse at 86% 18%,rgba(242,91,127,.46) 0%,transparent 43%),radial-gradient(ellipse at 70% 87%,rgba(165,114,237,.38) 0%,transparent 48%);animation:brand-drift 28s ease-in-out infinite alternate}
-body::after{inset:-14%;background:radial-gradient(ellipse at 12% 85%,rgba(237,79,104,.33) 0%,transparent 40%),radial-gradient(ellipse at 86% 64%,rgba(255,207,116,.34) 0%,transparent 44%),radial-gradient(ellipse at 44% 8%,rgba(255,255,255,.5) 0%,transparent 42%);animation:aurora-drift 34s ease-in-out infinite alternate}
+body::before{inset:-14%;background:radial-gradient(ellipse at 13% 17%,rgba(255,193,73,.30) 0%,transparent 44%),radial-gradient(ellipse at 86% 18%,rgba(242,91,127,.24) 0%,transparent 43%),radial-gradient(ellipse at 70% 87%,rgba(165,114,237,.20) 0%,transparent 48%);animation:brand-drift 28s ease-in-out infinite alternate}
+body::after{inset:-14%;background:radial-gradient(ellipse at 12% 85%,rgba(237,79,104,.17) 0%,transparent 40%),radial-gradient(ellipse at 86% 64%,rgba(255,207,116,.18) 0%,transparent 44%),radial-gradient(ellipse at 44% 8%,rgba(255,255,255,.5) 0%,transparent 42%);animation:aurora-drift 34s ease-in-out infinite alternate}
 @keyframes brand-drift{from{transform:translate3d(-4%,-3%,0) scale(1)}to{transform:translate3d(5%,4%,0) scale(1.06)}}
 @keyframes aurora-drift{from{transform:translate3d(4%,2%,0) scale(1.03)}to{transform:translate3d(-4%,-3%,0) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
@@ -69,7 +69,7 @@ body::after{inset:-14%;background:radial-gradient(ellipse at 12% 85%,rgba(237,79
 </head>
 <body>
 <main class="shell">
-  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.3.3</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
+  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.3.4</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
   <section class="card" id="calculator">
     <div class="field"><label class="label" for="target">Маржинальность, до которой снизить цену (%)</label><input id="target" type="number" min="10" max="99.99" step="0.01" value="15"><div class="muted">Обычные товары — минимум 10%. ВМТ (GIGANT / INFORCE) — минимум 20%.</div></div>
     <div class="field"><span class="label">Загрузите Excel-файл (.xls, .xlsx)</span><div class="drop" id="drop"><input id="file" type="file" accept=".xls,.xlsx"><strong>Выберите файл или перетащите его сюда</strong><div class="muted">Поддерживается штатная выгрузка «Товарная часть заказа»</div><div class="filename" id="filename">Файл не выбран</div></div></div>
@@ -89,8 +89,8 @@ body::after{inset:-14%;background:radial-gradient(ellipse at 12% 85%,rgba(237,79
   </section>
   <section class="card" id="batch"><h2>Пакетная обработка заказов</h2><p class="muted">До 10 файлов, 5 МБ на файл, 20 МБ суммарно. Один заказ — один Excel. Расчёт последовательно, без автоматического массового скачивания.</p><div class="batch-controls"><div class="field"><label class="label" for="batch-target">Маржинальность пакета (%)</label><input id="batch-target" type="number" min="10" max="99.99" step="0.01" value="15"></div><div class="field"><label class="label" for="batch-files">Товарные части заказов</label><input id="batch-files" type="file" multiple accept=".xls,.xlsx"></div></div><div class="actions"><button id="batch-run" type="button" class="btn primary" disabled>Рассчитать пакет</button><button id="batch-clear" type="button" class="btn ghost">Очистить / остановить</button></div><p id="batch-status" role="status">Выберите файлы.</p><div id="batch-list"></div></section>
   <section class="card history-panel"><details id="history-details"><summary>Локальная история расчётов</summary><p class="muted">По умолчанию выключена. При включении сохраняются коды, цены, закупка, количество и данные, необходимые для повторного расчёта, только в IndexedDB этого браузера. Исходные файлы, названия товаров и клиентов не сохраняются. Включайте только если это разрешено правилами компании. Не более 20 записей, 7 дней и 2 МБ; очистка при открытии/использовании истории. При отключении записи удаляются. История не является резервной копией.</p><label><input type="checkbox" id="history-enabled"> Включить локальную историю</label><p id="history-status" role="status">История выключена.</p><p id="history-overview" class="notice" aria-live="polite"></p><div id="history-list"></div><button class="btn ghost" id="history-clear" type="button" disabled>Очистить историю</button></details></section>
-  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.3.3. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
+  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.3.4. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
 </main><div class="toast" id="toast"></div>
 <script src="vendor/xlsx-0.18.5.min.js"></script>
-<script type="module" src="src/app.js?v=0.3.3-price-basis"></script>
+<script type="module" src="src/app.js?v=0.3.4-price-basis"></script>
 </body></html>

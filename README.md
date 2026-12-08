@@ -70,3 +70,6 @@ Minimum ordinary target 10%, VMT GIGANT/INFORCE 20%, scenario increment stays 5 
 
 ## v0.3.3 — Visual Polish
 Visual-only update: warm yellow, coral, pink and violet aurora gradients, two slow transform animations with reduced-motion support, opaque white cards and refined buttons, table and financial summary. No remote assets. HTML structure, calculation rules, 10%/20% floors, history, scenario comparison and export unchanged. Version/cache identifiers refreshed. No performance benchmark on corporate hardware or owner visual acceptance yet.
+
+## v0.3.4 — Soft Aurora
+Lightened base gradient and reduced opacity of five colored animated background accents by approximately 47–49%. White cards, visual layout, animation timing, functional logic and export preserved; version/cache identifiers refreshed.
