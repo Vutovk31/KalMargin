@@ -1,4 +1,4 @@
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 export const RULES = 'whole-ruble-margin-reserve-v4';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;

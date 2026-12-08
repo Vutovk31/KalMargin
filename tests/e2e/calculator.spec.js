@@ -122,13 +122,13 @@ test('malicious-looking SKU and sheet name are rendered only as text', async ({ 
 });
 test('stalled worker times out and allows a retry', async ({ page }) => {
   await page.clock.install();
-  await page.route('**/src/import-worker.js', r => r.fulfill({ contentType: 'application/javascript', body: 'self.onmessage = () => {};' }));
+  await page.route('**/src/import-worker.js*', r => r.fulfill({ contentType: 'application/javascript', body: 'self.onmessage = () => {};' }));
   await page.goto('/'); await upload(page);
   await expect(page.locator('#calc')).toHaveText('Обработка…');
   await page.clock.fastForward(15001);
   await expect(page.locator('#error')).toContainText('Превышено время');
   await expect(page.locator('#calc')).toBeEnabled();
-  await page.unroute('**/src/import-worker.js');
+  await page.unroute('**/src/import-worker.js*');
   await page.locator('#calc').click();
   await expect(page.locator('#results')).toBeVisible();
 });
@@ -264,4 +264,29 @@ test('reserve and two-column corporate import output persist and apply to VMT', 
   await page.locator('#reserve').fill('0');
   await expect(page.locator('#results')).toBeHidden();
   await expect(page.locator('#download')).toBeDisabled();
+});
+
+test('compatibility mode processes a small Excel file when Worker creation is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = class { constructor() { throw new Error('Worker blocked by policy'); } };
+  });
+  await page.goto('/');
+  await page.locator('#price-only').check();
+  await page.locator('#reserve').fill('0.5');
+  const pending = page.waitForEvent('download');
+  await upload(page);
+  const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(output.Sheets['Результат'].B2.t).toBe('n');
+  expect(Number.isSafeInteger(output.Sheets['Результат'].B2.v)).toBe(true);
+  await expect(page.locator('#calc-progress')).toContainText('режим совместимости');
+  await expect(page.locator('#calc')).toBeEnabled();
+});
+test('FileReader fallback supports file selection when arrayBuffer is unavailable', async ({ page }) => {
+  await page.addInitScript(() => { window.File.prototype.arrayBuffer = undefined; });
+  await page.goto('/');
+  await page.locator('#auto-download').uncheck();
+  await upload(page);
+  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('584');
+  await expect(page.locator('#calc')).toBeEnabled();
 });

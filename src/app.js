@@ -1,6 +1,6 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.2';
-import { LIMITS } from './import.js';
-import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.2';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.3';
+import { LIMITS, readWorkbook } from './import.js?v=0.1.3';
+import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.3';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -24,7 +24,8 @@ const pct = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 }).fo
 // Exact totals are strings; avoid rounding away fractional quantities or purchase costs.
 const money = value => String(value).replace('.', ',') + ' ₽';
 const empty = id => $(id).replaceChildren();
-function error(message) { $('error').textContent = message; $('error').classList.remove('hidden'); }
+function progress(message) { $('calc-progress').textContent = message; }
+function error(message) { $('error').textContent = message; $('error').classList.remove('hidden'); progress('Не удалось выполнить операцию: ' + message.split('\n')[0]); }
 function clearError() { $('error').classList.add('hidden'); }
 function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy; }
 function invalidate() {
@@ -38,6 +39,7 @@ function invalidate() {
   $('risk-control').classList.add('hidden');
   for (const id of ['download', 'csv', 'copy']) $(id).disabled = true;
   $('export-note').textContent = 'Загрузите файл и выполните расчёт.';
+  progress(selected ? 'Файл готов к расчёту.' : 'Выберите Excel-файл.');
   update();
 }
 function ready() {
@@ -50,28 +52,84 @@ function choose(file) {
   invalidate(); clearError(); selected = null;
   empty('sheet'); $('sheet-field').classList.add('hidden');
   $('filename').textContent = 'Файл не выбран';
-  if (!file) { update(); return; }
+  if (!file) { progress('Выберите Excel-файл.'); update(); return; }
   if (!/\.(xls|xlsx)$/i.test(file.name)) error('Нужен файл .xls или .xlsx');
   else if (file.size > LIMITS.bytes) error('Максимальный размер файла — 5 МБ');
-  else { selected = file; $('filename').textContent = file.name; }
+  else { selected = file; $('filename').textContent = file.name; progress('Файл готов к расчёту.'); }
   update();
 }
-function parse(buffer, sheet) {
+const COMPAT_BYTES = 1024 * 1024;
+function readFileBuffer(file) {
   return new Promise((resolve, reject) => {
-    worker = new Worker(new URL('./import-worker.js', import.meta.url));
-    const active = worker;
+    let reader;
+    let settled = false;
+    const timeout = setTimeout(() => {
+      finish(null, new Error('Не удалось прочитать файл за 15 секунд. Выберите его повторно.'));
+      if (reader?.readyState === 1) reader.abort();
+    }, LIMITS.milliseconds);
+    function finish(value, failure) {
+      if (settled) return;
+      settled = true; clearTimeout(timeout);
+      if (failure) reject(failure); else resolve(value);
+    }
+    try {
+      if (typeof file.arrayBuffer === 'function') {
+        file.arrayBuffer().then(value => finish(value), failure => finish(null, failure));
+      } else {
+        reader = new window.FileReader();
+        reader.onload = () => finish(reader.result);
+        reader.onerror = () => finish(null, new Error('Не удалось прочитать файл с диска.'));
+        reader.onabort = () => finish(null, new Error('Чтение файла отменено.'));
+        reader.readAsArrayBuffer(file);
+      }
+    } catch (failure) { finish(null, failure); }
+  });
+}
+function workerFailure(message) {
+  return Object.assign(new Error(message), { code: 'WORKER_UNAVAILABLE' });
+}
+function parseWorker(buffer, sheet) {
+  return new Promise((resolve, reject) => {
+    let active;
+    try {
+      active = new Worker(new URL('./import-worker.js?v=0.1.3', import.meta.url));
+    } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
+    worker = active;
+    let settled = false;
     const timeout = setTimeout(() => finish(null, new Error('Превышено время обработки (15 секунд). Уменьшите файл.')), LIMITS.milliseconds);
     function finish(result, failure) {
-      clearTimeout(timeout); active.terminate();
+      if (settled) return;
+      settled = true; clearTimeout(timeout); active.terminate();
       if (worker === active) { worker = null; pendingReject = null; }
       if (failure) reject(failure); else resolve(result);
     }
     pendingReject = failure => finish(null, failure);
-    active.onmessage = ({ data }) => data.error ? finish(null, Object.assign(new Error(data.error.message), { code: data.error.code })) : finish(data.result);
-    active.onerror = () => finish(null, new Error('Не удалось запустить обработчик Excel. Повторите загрузку страницы.'));
-    active.postMessage({ buffer, sheet }, [buffer]);
+    active.onmessage = ({ data }) => {
+      if (data?.error) finish(null, Object.assign(new Error(data.error.message), { code: data.error.code }));
+      else if (data?.result) finish(data.result);
+      else finish(null, workerFailure('Фоновый обработчик вернул некорректный ответ.'));
+    };
+    active.onerror = () => finish(null, workerFailure('Не удалось запустить фоновый обработчик Excel.'));
+    active.onmessageerror = () => finish(null, workerFailure('Не удалось получить ответ фонового обработчика Excel.'));
+    // Keep an intact buffer only for small files eligible for compatibility mode.
+    const payload = buffer.byteLength <= COMPAT_BYTES ? buffer.slice(0) : buffer;
+    try { active.postMessage({ buffer: payload, sheet }, [payload]); }
+    catch { finish(null, workerFailure('Не удалось передать файл фоновому обработчику Excel.')); }
     update();
   });
+}
+async function parse(buffer, sheet, id) {
+  const allowFallback = buffer.byteLength <= COMPAT_BYTES;
+  try { return await parseWorker(buffer, sheet); }
+  catch (failure) {
+    if (failure.code !== 'WORKER_UNAVAILABLE' || id !== generation) throw failure;
+    if (!allowFallback) throw new Error('Фоновый обработчик Excel заблокирован. Резервный режим поддерживает файлы до 1 МБ; уменьшите файл или используйте другой разрешённый браузер.');
+    progress('Режим совместимости: чтение Excel без фонового обработчика.');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (id !== generation) throw new Error('Операция отменена');
+    const result = readWorkbook(window.XLSX, buffer, sheet);
+    return { ...result, compatibilityMode: true };
+  }
 }
 async function run() {
   if (!selected || worker || busy) return;
@@ -83,9 +141,11 @@ async function run() {
   try {
     // Validate target before allocating workbook memory.
     calculate([], $('target').value, { reserve: $('reserve').value });
-    const buffer = await file.arrayBuffer();
+    progress('Чтение файла…');
+    const buffer = await readFileBuffer(file);
     if (id !== generation) return;
-    const imported = await parse(buffer, $('sheet').value);
+    progress('Обработка Excel…');
+    const imported = await parse(buffer, $('sheet').value, id);
     if (id !== generation) return;
     if (!imported.records) {
       empty('sheet');
@@ -105,11 +165,12 @@ async function run() {
       return;
     }
     render();
+    progress('Расчёт завершён. Позиций: ' + state.out.length + (imported.compatibilityMode ? ' · режим совместимости.' : '.'));
     maybeAutoDownload();
   } catch (e) {
     if (id !== generation) return;
     state = { version: VERSION, rules: RULES, time: new Date().toISOString(), file: file.name, errors: [{ errorCode: e.code || 'IMPORT', reason: e.message }], out: [] };
-    error(e.message);
+    error(e.message || 'Неизвестная ошибка расчёта.');
   } finally { if (id === generation) { busy = false; $('calc').textContent = 'Рассчитать маржинальность'; update(); } }
 }
 function renderErrors() {
