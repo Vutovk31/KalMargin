@@ -116,3 +116,15 @@ test('standard order columns are imported; adjusted whole price survives actual 
   assert.equal(output.Sheets['Результат'].B2.v, 507); assert.equal(output.Sheets['Результат'].B3.v, 507);
   assert.equal(output.Sheets['Результат'].B2.t, 'n');
 });
+
+test('legacy XLSX export schema stays fixed even when internal summary gains fields', () => {
+  const s = calculate([{ code: '001', qty: 1, price: 1006, cost: 400.12, brand: 'INFORCE', originalPrice: 1000, discountRub: 0, discountPct: 0, sourceMargin: 59.99 }], '15');
+  assert.equal(s.errors.length, 0);
+  assert.equal(s.summary.priceOffsetTotal, '6');
+  const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  assert.deepEqual(Array.from(output.SheetNames), ['Результат', 'Сводка']);
+  assert.equal(output.Sheets['Результат']['!ref'], 'A1:C2');
+  assert.equal(output.Sheets['Результат'].B2.v, 507);
+  assert.equal(output.Sheets['Сводка']['!ref'], 'A1:B8');
+  assert.deepEqual(Array.from(XLSX.utils.sheet_to_json(output.Sheets['Сводка'], { header: 1 }), r => r[0]), ['Показатель', 'Цель, %', 'sum', 'cost', 'profit', 'before', 'beforeProfit', 'margin']);
+});

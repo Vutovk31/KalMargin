@@ -1,6 +1,6 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.5';
-import { LIMITS, readWorkbook } from './import.js?v=0.1.5';
-import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.5';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.6';
+import { LIMITS, readWorkbook } from './import.js?v=0.1.6';
+import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.6';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -91,7 +91,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.1.5', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.1.6', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;

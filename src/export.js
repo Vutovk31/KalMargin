@@ -1,4 +1,4 @@
-import { exportableRows, assertPriceRows } from './core.js?v=0.1.5';
+import { exportableRows, assertPriceRows } from './core.js?v=0.1.6';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
@@ -22,7 +22,7 @@ export function resultBook(XLSX, state) {
     sheet[XLSX.utils.encode_cell({ r, c: 2 })].z = '0.00%';
   }
   sheet['!cols'] = [{ wch: 25 }, { wch: 18 }, { wch: 20 }];
-  const summary = XLSX.utils.aoa_to_sheet([['Показатель', 'Значение (точное десятичное)'], ['Цель, %', state.target], ...Object.entries(state.summary)]);
+  const summary = XLSX.utils.aoa_to_sheet([['Показатель', 'Значение (точное десятичное)'], ['Цель, %', state.target], ...['sum', 'cost', 'profit', 'before', 'beforeProfit', 'margin'].map(key => [key, state.summary[key]])]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet, 'Результат');
   XLSX.utils.book_append_sheet(wb, summary, 'Сводка');

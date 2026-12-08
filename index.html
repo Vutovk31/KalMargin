@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Онлайн-калькулятор снижения цены до выбранной маржинальности">
-  <title>Калькулятор маржинальности · версия 0.1.5</title>
+  <title>Калькулятор маржинальности · версия 0.1.6</title>
   <style>
     :root{--bg:#edf3fa;--card:#fff;--text:#172033;--muted:#667085;--line:#d7e0ec;--primary:#405cf5;--danger:#e91e63;--success:#079455;--shadow:0 14px 35px rgba(35,55,90,.12)}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--text);background:radial-gradient(circle at 50% -10%,rgba(64,92,245,.13),transparent 35%),var(--bg)}
@@ -39,7 +39,7 @@ body{background:#f9f1f2;background-image:radial-gradient(ellipse at 12% 12%,#ffd
 </head>
 <body>
 <main class="shell">
-  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.1.5</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
+  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.1.6</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
   <section class="card">
     <div class="field"><label class="label" for="target">Маржинальность, до которой снизить цену (%)</label><input id="target" type="number" min="0" max="99.99" step="0.01" value="15"></div>
     <div class="field"><span class="label">Загрузите Excel-файл (.xls, .xlsx)</span><div class="drop" id="drop"><input id="file" type="file" accept=".xls,.xlsx"><strong>Выберите файл или перетащите его сюда</strong><div class="muted">Поддерживается штатная выгрузка «Товарная часть заказа»</div><div class="filename" id="filename">Файл не выбран</div></div></div>
@@ -57,8 +57,8 @@ body{background:#f9f1f2;background-image:radial-gradient(ellipse at 12% 12%,#ffd
     <div class="summary"><h3>Итоговые показатели заказа</h3><div class="metrics"><div class="metric"><small>Сумма заказа</small><strong id="sum">—</strong></div><div class="metric"><small>Себестоимость</small><strong id="cost">—</strong></div><div class="metric"><small>Прибыль</small><strong id="profit">—</strong></div><div class="metric"><small>Маржинальность</small><strong class="red" id="margin">—</strong></div></div></div>
     <div class="pills" id="pills"></div><div class="actions" style="margin-top:18px"><button class="btn ghost" id="csv" disabled>Скачать результат CSV</button></div>
   </section>
-  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.1.5. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
+  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.1.6. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
 </main><div class="toast" id="toast"></div>
 <script src="vendor/xlsx-0.18.5.min.js"></script>
-<script type="module" src="src/app.js?v=0.1.5-price-basis"></script>
+<script type="module" src="src/app.js?v=0.1.6-price-basis"></script>
 </body></html>
