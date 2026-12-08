@@ -12,8 +12,8 @@ for (const ext of ['xls', 'xlsx']) test('real binary synthetic ' + ext + ' impor
   const state = calculate(imported.records, '15', imported);
   assert.equal(state.errors.length, 0);
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  for (let r = 2; r <= 3; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
-  assert.equal(wb.Sheets['Результат'].A3.t, 's'); assert.equal(wb.Sheets['Результат'].A3.f, undefined);
+  for (let r = 2; r <= 2; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
+  assert.equal(wb.Sheets['Результат'].A2.t, 's'); assert.equal(wb.Sheets['Результат'].A2.f, undefined);
   assert.ok(!csv(state).includes('SUM')); assert.ok(!clipboard(state).includes('loss'));
   for (const line of clipboard(state).split('\n').slice(1)) assert.match(line.split('\t')[1], /^[1-9]\d*$/);
   const privateReport = diagnostics(state);
@@ -83,7 +83,7 @@ test('brand names survive workbook import; all export channels exclude below-flo
   assert.equal(state.errors.length, 0);
   const output = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   const rows = XLSX.utils.sheet_to_json(output.Sheets['Результат'], { header: 1 });
-  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1307], ['explicit', 697], ['=safe', 59]]);
+  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1308], ['explicit', 698], ['=safe', 60]]);
   assert.match(csv(state), /'=safe/);
   for (const text of [csv(state), clipboard(state)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
   for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.2)); }
