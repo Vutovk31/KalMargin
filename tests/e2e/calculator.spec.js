@@ -193,3 +193,43 @@ test('duplicate SKU requires confirmation before automatic export; new target cl
   await expect(page.locator('#copy')).toBeDisabled();
   await expect(page.locator('#results')).toBeHidden();
 });
+
+test('persistent export preferences survive reload/reset; disabling approval restores one-time confirmation', async ({ page }) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'],
+    ['dup', 1, 100, 50], ['dup', 2, 100, 50]
+  ]), 'Order');
+  const file = { name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) };
+  await page.goto('/');
+  await expect(page.locator('#auto-download')).toBeChecked();
+  await expect(page.locator('#auto-approve')).not.toBeChecked();
+  await page.locator('#auto-approve').check();
+  await page.reload();
+  await expect(page.locator('#auto-approve')).toBeChecked();
+  await page.locator('#file').setInputFiles(file);
+  const pending = page.waitForEvent('download');
+  await page.locator('#calc').click();
+  const result = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(result.Sheets['Результат'].B2.v).toBe(60);
+  await expect(page.locator('#accept-risk')).toBeHidden();
+  await page.locator('#reset').click();
+  await expect(page.locator('#auto-approve')).toBeChecked();
+  await page.locator('#auto-download').uncheck();
+  await page.locator('#auto-approve').uncheck();
+  await page.reload();
+  await expect(page.locator('#auto-download')).not.toBeChecked();
+  await expect(page.locator('#auto-approve')).not.toBeChecked();
+  await page.locator('#file').setInputFiles(file);
+  await page.locator('#calc').click();
+  await expect(page.locator('#accept-risk')).toBeVisible();
+  await expect(page.locator('#download')).toBeDisabled();
+  await page.locator('#accept-risk').check();
+  await expect(page.locator('#download')).toBeEnabled();
+  await download(page, '#download');
+  await page.locator('#auto-approve').check();
+  await upload(page, 'synthetic-invalid.xlsx');
+  await expect(page.locator('#error')).toContainText('Ошибок: 2');
+  await expect(page.locator('#download')).toBeDisabled();
+  await expect(page.locator('#copy')).toBeDisabled();
+});
