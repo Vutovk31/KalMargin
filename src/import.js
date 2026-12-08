@@ -1,4 +1,4 @@
-import { ValidationError } from './core.js?v=0.1.4';
+import { ValidationError } from './core.js?v=0.1.5';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -14,9 +14,9 @@ export function locate(rows) {
     });
     if (Object.keys(map).length === 4) {
       if (duplicates.length) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначные обязательные колонки: ' + duplicates.join(', '));
-      const optional = { name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'] };
+      const optional = { name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'], originalPrice: ['ценабезскидки'], discountRub: ['скидкаруб'], discountPct: ['скидка'], sourceMargin: ['маржатовара'] };
       for (const [key, names] of Object.entries(optional)) {
-        const matches = (rows[r] || []).map((value, c) => names.includes(norm(value)) ? c : -1).filter(c => c >= 0);
+        const matches = (rows[r] || []).map((value, c) => names.includes(norm(value)) && (key !== 'discountPct' || String(value).includes('%')) ? c : -1).filter(c => c >= 0);
         if (matches.length > 1) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначная колонка: ' + key);
         if (matches.length) map[key] = matches[0];
       }

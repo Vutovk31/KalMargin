@@ -22,7 +22,7 @@ for (const ext of ['xlsx', 'xls']) test(`offline ${ext} import, typed XLSX, CSV 
   const autoBytes = await readFile(await (await auto).path());
   expect(XLSX.read(autoBytes, { type: 'buffer' }).Sheets['Результат'].B2.v).toBe(583);
   await expect(page.locator('#tbody tr')).toHaveCount(4);
-  await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('583');
+  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('583');
   await expect(page.locator('#warnings')).toContainText('Исключено по порогу: 2');
   await expect(page.locator('#accept-risk')).toBeHidden();
   await page.locator('#auto-download').uncheck();
@@ -57,7 +57,7 @@ test('manual target retained on file selection; reset restores 15; template reim
   await page.locator('#target').fill('20');
   await upload(page);
   await expect(page.locator('#target')).toHaveValue('20');
-  await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('619');
+  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('619');
   await page.locator('#reset').click();
   await expect(page.locator('#target')).toHaveValue('15');
   await expect(page.locator('#calc')).toBeDisabled();
@@ -66,7 +66,7 @@ test('manual target retained on file selection; reset restores 15; template reim
   await page.locator('#file').setInputFiles({ name: 'template.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: template });
   await page.locator('#calc').click();
   await expect(page.locator('#tbody tr')).toHaveCount(1);
-  await expect(page.locator('#tbody tr td').nth(2)).toHaveText('583');
+  await expect(page.locator('#tbody tr td').nth(3)).toHaveText('583');
 });
 test('invalid import and changed target invalidate previous exports; diagnostics without commercial data', async ({ page }) => {
   await page.goto('/'); await upload(page);
@@ -156,8 +156,8 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await page.locator('#file').setInputFiles({ name: 'brand-rules.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   await expect(page.locator('#tbody tr')).toHaveCount(3);
-  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(2)).toHaveText('1307');
-  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(5)).toHaveText('20%');
+  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1307');
+  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(6)).toHaveText('20%');
   await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; исключено по порогу: 1');
   await expect(page.locator('#sum')).toHaveText('2004 ₽');
   await expect(page.locator('#accept-risk')).toBeHidden();
@@ -285,6 +285,22 @@ test('FileReader fallback supports file selection when arrayBuffer is unavailabl
   await page.locator('#auto-download').uncheck();
   await upload(page);
   await expect(page.locator('#results')).toBeVisible();
-  await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('583');
+  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('583');
   await expect(page.locator('#calc')).toBeEnabled();
+});
+
+test('order price basis is used automatically and standard export remains intact', async ({ page }) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара', 'Название товара', 'Цена без скидки', 'Скидка руб', 'Скидка %', 'Маржа товара'],
+    ['001', 2, '1006.00', '400.12', 'Inforce tool', '1000.00', '0.00', '0.00', '59.99']
+  ]), 'Order');
+  await page.goto('/');
+  const pending = page.waitForEvent('download');
+  await page.locator('#file').setInputFiles({ name: 'basis.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#calc').click();
+  const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(output.Sheets['Результат'].B2.v).toBe(507);
+  await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('6');
+  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('507');
 });

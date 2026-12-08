@@ -88,3 +88,19 @@ test('ceil only: VMT boundary, fractional next ruble, no extra increment', () =>
   const conflict = calculateRow(row('100.9', '85.5', '1'), '15');
   assert.equal(conflict.requiredPrice, '101'); assert.equal(conflict.belowTarget, true);
 });
+
+test('price basis adjustment is added before rounding, not as an arbitrary buffer', () => {
+  const input = { ...row('1006', '400.12', '1'), originalPrice: '1000', discountRub: '0', discountPct: '0', sourceMargin: '59.99', brand: 'INFORCE' };
+  const r = calculateRow(input, '15');
+  assert.equal(r.priceOffset, '6'); assert.equal(r.final, 507);
+  assert.ok(r.finalMargin >= 20); assert.equal(r.basisMode, 'verified');
+  const s = calculate([input], '15');
+  assert.equal(s.summary.priceOffsetTotal, '6'); assert.equal(s.summary.profit, '100.88');
+  assertExport(s);
+  const discounted = calculateRow({ ...input, price: '906', discountRub: '100', discountPct: '10', sourceMargin: '55.54' }, '15');
+  assert.equal(discounted.priceOffset, '6'); assert.equal(discounted.final, 507);
+  assert.throws(() => calculateRow({ ...input, sourceMargin: '10' }, '15'), /не подтверждает/);
+  assert.throws(() => calculateRow({ ...input, discountRub: '100', sourceMargin: '' }, '15'), /нужна колонка/);
+  const excluded = calculateRow({ ...input, price: '505', originalPrice: '499', sourceMargin: '19.82' }, '15');
+  assert.equal(excluded.belowTarget, true);
+});

@@ -1,5 +1,5 @@
-export const VERSION = '0.1.4';
-export const RULES = 'whole-ruble-ceil-v5';
+export const VERSION = '0.1.5';
+export const RULES = 'whole-ruble-price-offset-v6';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -48,22 +48,52 @@ export function effectiveTarget(input, target) {
   const protectedBrand = [input.brand, input.name].some(value => /(?:^|[^\p{L}\p{N}])(GIGANT|INFORCE)(?=$|[^\p{L}\p{N}])/iu.test(String(value ?? '')));
   return protectedBrand && requested < 20000000n ? 20000000n : requested;
 }
+// Infer the price component excluded from margin, from the standard order export.
+const present = v => v !== undefined && v !== null && String(v).trim() !== '';
+export function priceBasis(input) {
+  const price = decimal(input.price), cost = decimal(input.cost);
+  if (!present(input.originalPrice)) return { offset: 0n, mode: 'legacy' };
+  const original = decimal(input.originalPrice);
+  const hasRub = present(input.discountRub), hasPct = present(input.discountPct);
+  const rub = hasRub ? decimal(input.discountRub) : 0n;
+  const pct = hasPct ? decimal(input.discountPct) : 0n;
+  if (original <= 0n || rub < 0n || pct < 0n || pct >= 100n * SCALE) fail('PRICE_BASIS', 'Некорректная цена без скидки или скидка');
+  if (!hasRub && pct !== 0n) fail('PRICE_BASIS', 'Есть скидка в процентах, но нет скидки в рублях. Невозможно определить базу маржи');
+  const net = original - rub;
+  if (net <= 0n || net > price) fail('PRICE_BASIS', 'Цена без надбавки не согласуется с итоговой ценой. Проверьте колонки цены и скидки');
+  const hasMargin = present(input.sourceMargin);
+  // Source margin is shown to two decimals. Compare with a 0.01 percentage-point tolerance.
+  if (hasMargin) {
+    const reported = decimal(input.sourceMargin);
+    const diff = (net - cost) * 100n * SCALE - reported * net;
+    if ((diff < 0n ? -diff : diff) > 10000n * net) fail('PRICE_BASIS', 'Исходная маржа не подтверждает базу цены без надбавки. Нужна проверка цены и скидки');
+  }
+  if ((rub !== 0n || pct !== 0n || (!hasRub && !hasPct)) && !hasMargin)
+    fail('PRICE_BASIS', 'Для неоднозначной или уже применённой скидки нужна колонка «Маржа товара» для проверки базы');
+  return { offset: price - net, mode: hasMargin ? 'verified' : 'zero-discount' };
+}
 export function calculateRow(input, target) {
   const t = effectiveTarget(input, target);
   const price = decimal(input.price), cost = decimal(input.cost), qty = decimal(input.qty);
   if (price <= 0n || cost < 0n || qty <= 0n || qty > 1000000n * SCALE) fail('RANGE', 'Цена и количество должны быть положительными; закупка ≥ 0; количество ≤ 1 000 000');
   const cap = price / SCALE;
   if (cap < 1n) fail('PRICE_BELOW_RUBLE', 'Цена ниже 1 ₽: целая положительная цена без повышения невозможна');
+  const { offset, mode } = priceBasis(input);
   const denominator = 100n * SCALE - t;
-  const numerator = cost * 100n;
-  const required = (numerator + denominator - 1n) / denominator;
-  const minimum = required < 1n ? 1n : required;
+  // ceil(cost/(1-t/100) + offset); keep all arithmetic exact until final whole ruble.
+  const numerator = cost * 100n * SCALE + offset * denominator;
+  const divisor = denominator * SCALE;
+  const required = (numerator + divisor - 1n) / divisor;
+  const positiveNet = offset / SCALE + 1n;
+  const minimum = required < positiveNet ? positiveNet : required;
   const final = Number(minimum > cap ? cap : minimum);
   if (!validPrice(final)) fail('PRICE', 'Недопустимая итоговая цена');
-  const belowTarget = BigInt(final) * denominator < numerator;
+  const netFinal = BigInt(final) * SCALE - offset;
+  const belowTarget = netFinal <= 0n || BigInt(final) < minimum;
   return { ...input, code: String(input.code), price: exact(price), cost: exact(cost), qty: exact(qty), final,
-    currentMargin: Number((price - cost)) / Number(price) * 100,
-    finalMargin: Number(BigInt(final) * SCALE - cost) / (final * Number(SCALE)) * 100,
+    priceOffset: exact(offset), basisMode: mode,
+    currentMargin: Number(price - offset - cost) / Number(price - offset) * 100,
+    finalMargin: netFinal > 0n ? Number(netFinal - cost) / Number(netFinal) * 100 : null,
     effectiveTarget: exact(t), requiredPrice: minimum.toString(), changed: BigInt(final) * SCALE !== price, belowTarget,
     reason: belowTarget ? `Не выгружается: для ${exact(t)}% нужна цена ${minimum} ₽, выше исходной ${exact(price)} ₽` : `OK · порог ${exact(t)}%` };
 }
@@ -74,21 +104,23 @@ export function calculate(records, target, metadata = {}) {
     try { out.push(calculateRow(record, target)); }
     catch (error) { errors.push({ sourceRow: record.sourceRow, code: record.code, input: { price: record.price, cost: record.cost, qty: record.qty }, errorCode: error.code || 'CALCULATION', reason: error.message }); }
   }
-  let sum = 0n, cost = 0n, before = 0n;
+  let sum = 0n, cost = 0n, before = 0n, offsetTotal = 0n;
   for (const row of out.filter(row => !row.belowTarget)) {
     const q = decimal(row.qty);
     sum += BigInt(row.final) * SCALE * q;
     cost += decimal(row.cost) * q;
     before += decimal(row.price) * q;
+    offsetTotal += decimal(row.priceOffset) * q;
   }
+  const netSum = sum - offsetTotal;
   return { ...metadata, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), out, errors,
-    summary: { sum: exact(sum, 12), cost: exact(cost, 12), profit: exact(sum - cost, 12), before: exact(before, 12), beforeProfit: exact(before - cost, 12), margin: sum ? Number(sum - cost) / Number(sum) * 100 : 0 } };
+    summary: { sum: exact(sum, 12), cost: exact(cost, 12), profit: exact(netSum - cost, 12), before: exact(before, 12), beforeProfit: exact(before - offsetTotal - cost, 12), margin: netSum ? Number(netSum - cost) / Number(netSum) * 100 : 0, priceOffsetTotal: exact(offsetTotal, 12) } };
 }
 export function assertPriceRows(rows, target) {
   for (const row of rows) {
     if (!validPrice(row.final) || BigInt(row.final) * SCALE > decimal(row.price)) fail('EXPORT_PRICE', 'Экспорт заблокирован: цена должна быть целой, положительной и не выше исходной');
     const verified = calculateRow(row, target);
-    if (verified.final !== row.final || verified.finalMargin !== row.finalMargin || verified.belowTarget !== row.belowTarget || verified.effectiveTarget !== row.effectiveTarget || verified.requiredPrice !== row.requiredPrice) fail('EXPORT_STALE', 'Экспорт заблокирован: результат не соответствует исходным данным');
+    if (verified.final !== row.final || verified.finalMargin !== row.finalMargin || verified.belowTarget !== row.belowTarget || verified.effectiveTarget !== row.effectiveTarget || verified.requiredPrice !== row.requiredPrice || verified.priceOffset !== row.priceOffset || verified.basisMode !== row.basisMode) fail('EXPORT_STALE', 'Экспорт заблокирован: результат не соответствует исходным данным');
   }
   return rows;
 }

@@ -101,3 +101,18 @@ test('standard workbook restores three columns and summary; numeric integer pric
   assert.equal(wb.Sheets['Результат'].B2.t, 'n');
   assert.equal(wb.Sheets['Результат'].A2.v, '00123');
 });
+
+test('standard order columns are imported; adjusted whole price survives actual XLSX readback', () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара', 'Название товара', 'Цена без скидки', 'Скидка руб', 'Скидка %', 'Маржа товара'],
+    ['001', 2, '1006.00', '400.12', 'Inforce tool', '1000.00', '0.00', '0.00', '59.99'],
+    ['002', 1, '906.00', '400.12', 'Inforce tool', '1000.00', '100.00', '10.00', '55.54']
+  ]), 'Order');
+  const imported = readWorkbook(XLSX, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  const s = calculate(imported.records, '15');
+  assert.equal(s.errors.length, 0); assert.equal(s.out[1].priceOffset, '6');
+  const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  assert.equal(output.Sheets['Результат'].B2.v, 507); assert.equal(output.Sheets['Результат'].B3.v, 507);
+  assert.equal(output.Sheets['Результат'].B2.t, 'n');
+});

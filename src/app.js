@@ -1,6 +1,6 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.4';
-import { LIMITS, readWorkbook } from './import.js?v=0.1.4';
-import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.4';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.5';
+import { LIMITS, readWorkbook } from './import.js?v=0.1.5';
+import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.5';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -91,7 +91,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.1.4', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.1.5', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -192,7 +192,7 @@ function renderTable() {
   for (const x of rows.slice(0, 500)) {
     const tr = document.createElement('tr');
     if (x.belowTarget) tr.className = 'risk';
-    for (const value of [x.code, x.price, x.belowTarget ? '— (нужно ' + x.requiredPrice + ' ₽)' : String(x.final), pct(x.currentMargin), x.belowTarget ? '—' : pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
+    for (const value of [x.code, x.price, x.priceOffset, x.belowTarget ? '— (нужно ' + x.requiredPrice + ' ₽)' : String(x.final), pct(x.currentMargin), x.belowTarget ? '—' : pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     $('tbody').append(tr);
@@ -203,9 +203,9 @@ function render() {
   const s = state.summary;
   $('sum').textContent = money(s.sum); $('cost').textContent = money(s.cost);
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
-  $('comparison').textContent = `До: сумма ${money(s.before)}, прибыль ${money(s.beforeProfit)}. После: сумма ${money(s.sum)}, прибыль ${money(s.profit)}.`;
+  $('comparison').textContent = `До: сумма ${money(s.before)}, прибыль ${money(s.beforeProfit)}. После: сумма ${money(s.sum)}, прибыль ${money(s.profit)}. Исключаемая из базы маржи разница цен: ${money(s.priceOffsetTotal)}.`;
   empty('pills');
-  for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Лист: ' + state.sheet]) {
+  for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Поправка цены: ' + money(s.priceOffsetTotal), 'База маржи: ' + state.out.filter(x => x.basisMode !== 'legacy').length + '/' + state.out.length + ' строк с данными', 'Лист: ' + state.sheet]) {
     const span = document.createElement('span'); span.className = 'pill'; span.textContent = label; $('pills').append(span);
   }
   const risky = state.out.filter(x => x.belowTarget).length;
