@@ -2,7 +2,7 @@ import { calculate, exportableRows, targetValue, DEFAULT_TARGET, VERSION, RULES 
 import { LIMITS, readWorkbook } from './import.js?v=0.3.0';
 import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.0';
 import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.0';
-import { orderMetrics, compareScenarios, batchState, needsReview } from './workspace.js?v=0.3.0';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview } from './workspace.js?v=0.3.0';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -23,6 +23,8 @@ function historyMessage(message) { $('history-status').textContent = message; }
 function historyFailed(error) { historyMessage('История недоступна: ' + (error?.message || 'ошибка локального хранилища') + '. Расчёт и Excel работают независимо.'); }
 function renderHistory(entries) {
   empty('history-list');
+  const overview=historyOverview(entries);
+  $('history-overview').textContent=overview.calculations?'Расчётов: '+overview.calculations+' · уникальных известных заказов: '+overview.identifiedOrders+' · строк в экспорт: '+overview.eligible+'/'+overview.rows+' · скидки по расчётам: '+money(overview.discount)+' ('+pct(overview.discountPercent)+'). Повторные расчёты включены; это не продажи.':'';
   for (const entry of entries) {
     const item = document.createElement('div'); item.className = 'history-item';
     const info = document.createElement('div');
@@ -41,7 +43,7 @@ function renderHistory(entries) {
 }
 async function refreshHistory() {
   const epoch = ++historyEpoch;
-  if (!historyEnabled()) { empty('history-list'); $('history-clear').disabled = true; historyMessage('История выключена.'); return; }
+  if (!historyEnabled()) { empty('history-list'); $('history-overview').textContent=''; $('history-clear').disabled = true; historyMessage('История выключена.'); return; }
   try { const entries = await listHistory(); if (epoch === historyEpoch && historyEnabled()) renderHistory(entries); }
   catch(e) { if (epoch === historyEpoch) historyFailed(e); }
 }
@@ -63,9 +65,9 @@ async function setHistoryEnabled() {
   const on = $('history-enabled').checked;
   try {
     localStorage.setItem(HISTORY_KEY, on ? 'yes' : 'no');
-    if (!on) { ++historyEpoch; empty('history-list'); $('history-clear').disabled = true; await clearHistory(); }
+    if (!on) { ++historyEpoch; empty('history-list'); $('history-overview').textContent=''; $('history-clear').disabled = true; await clearHistory(); }
     await refreshHistory();
-  } catch(e) { if (on) $('history-enabled').checked = false; historyFailed(e); }
+  } catch(e) { if (on) { $('history-enabled').checked = false; try { localStorage.setItem(HISTORY_KEY,'no'); } catch { /* unavailable */ } } historyFailed(e); }
 }
 function startHistory() {
   try { $('history-enabled').checked = localStorage.getItem(HISTORY_KEY) === 'yes'; } catch { /* off */ }
@@ -96,9 +98,9 @@ const empty = id => $(id).replaceChildren();
 function progress(message) { $('calc-progress').textContent = message; }
 function error(message) { $('error').textContent = message; $('error').classList.remove('hidden'); progress('Не удалось выполнить операцию: ' + message.split('\n')[0]); }
 function clearError() { $('error').classList.add('hidden'); }
-function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy || batchBusy; $('batch-run').disabled = batchBusy || busy || !window.XLSX || !$('batch-files').files.length; }
+function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy || batchBusy; $('batch-run').disabled = batchBusy || busy || !window.XLSX || !$('batch-files').files.length; $('batch-files').disabled=batchBusy; $('batch-target').disabled=batchBusy; }
 function invalidate() {
-  if (batchBusy) { batchGeneration++; batchBusy = false; $('batch-status').textContent = 'Пакетная обработка остановлена изменением основного расчёта.'; }
+  if (batchBusy) { batchGeneration++; batchBusy = false; for(const item of batchItems)if(item.status==='Обработка…')item.status='Отменено'; renderBatch(); $('batch-status').textContent = 'Пакетная обработка остановлена изменением основного расчёта.'; }
   empty('scenario-body'); $('scenario-status').textContent = 'Выполните расчёт заказа.';
   generation++;
   autoDownloaded = false;

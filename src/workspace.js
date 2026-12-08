@@ -32,3 +32,15 @@ export function batchState(imported,target,file) {
   return state;
 }
 export const needsReview=state=>(state.warnings||[]).some(w=>w.reason!=='Итоговая строка исключена');
+
+// Aggregates saved calculations, not sales: repeat calculations remain distinct.
+export function historyOverview(entries){
+  const amount=v=>{const t=String(v);if(!/^\d+(\.\d{1,12})?$/.test(t))throw new Error('Некорректная сумма истории');const [w,f='']=t.split('.');return BigInt(w)*1000000000000n+BigInt(f.padEnd(12,'0'));};
+  let before=0n,after=0n,count=0,eligible=0;
+  const orders=new Set();
+  for(const e of entries){
+    before+=amount(e.summary.before);after+=amount(e.summary.sum);count+=e.count;eligible+=e.eligible;
+    if(e.order)orders.add(e.order);
+  }
+  return {calculations:entries.length,identifiedOrders:orders.size,rows:count,eligible,discount:exact(before-after,12),discountPercent:before>0n?Number(before-after)/Number(before)*100:0};
+}

@@ -59,3 +59,5 @@ Separate branch, owner acceptance required. Calculation and standard XLSX contra
 
 ## v0.3.0 Workspace candidate
 Separate experimental branch. New responsive branded interface; whole-order discount and margin estimate (excluded rows keep original prices); 2–5 scenario targets, explicit apply, manual export; batch 1–10 files processed sequentially, max 5 MiB/file and 20 MiB total, independent errors and per-file warning review, one XLSX per order. Batch multi-sheet files need single-order mode. Batch results live in memory until cleared/reload, opt-in history remains as in v0.2.0. No sales confirmation or remote analytics. No new network dependencies. Core and XLSX exporter only version changes. Fixed legacy browser test selectors to target diagnosis explicitly. Candidate requires full CI and owner field testing before production merge.
+
+History overview totals saved calculations (including repeats), never confirmed sales. Batch inputs are locked while processing and can be cleared/cancelled. History warnings are regenerated on restore rather than stored.

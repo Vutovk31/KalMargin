@@ -16,7 +16,7 @@ export function makeEntry(state, now = Date.now()) {
   });
   const order = String(state.file || '').match(/\d{4}-\d{6}-\d{5}/)?.[0] || '';
   const entry = { id: globalThis.crypto?.randomUUID?.() || String(now) + '-' + Math.random().toString(36).slice(2), created: now, version: VERSION, rules: RULES, order,
-    target: state.target, records, warnings: (state.warnings || []).map(w => ({ sourceRow: w.sourceRow, reason: w.reason })),
+    target: state.target, records,
     summary: { sum: state.summary.sum, before: state.summary.before, margin: state.summary.margin, discount: exact(decimalSum(state.summary.before) - decimalSum(state.summary.sum), 12) },
     count: state.out.length, eligible: state.out.filter(r => !r.belowTarget).length };
   if (bytes(entry) > HISTORY_BYTES) throw new Error('Расчёт слишком большой для истории (лимит 2 МБ). Excel доступен как обычно.');
