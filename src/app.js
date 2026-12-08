@@ -1,6 +1,6 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.6';
-import { LIMITS, readWorkbook } from './import.js?v=0.1.6';
-import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.6';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.7';
+import { LIMITS, readWorkbook } from './import.js?v=0.1.7';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.1.7';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -37,7 +37,7 @@ function invalidate() {
   $('risk-control').classList.add('hidden');
   for (const id of ['download', 'csv', 'copy']) $(id).disabled = true;
   $('export-note').textContent = 'Загрузите файл и выполните расчёт.';
-  $('export-note').classList.remove('no-export'); $('show-excluded').classList.add('hidden');
+  $('export-note').classList.remove('no-export'); $('show-excluded').classList.add('hidden'); $('full-order').classList.add('hidden'); $('full-order-note').classList.add('hidden');
   progress(selected ? 'Файл готов к расчёту.' : 'Выберите Excel-файл.');
   update();
 }
@@ -91,7 +91,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.1.6', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.1.7', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -231,6 +231,17 @@ function syncExport() {
   const eligible = state?.out.filter(x => !x.belowTarget).length || 0;
   for (const id of ['download', 'csv', 'copy']) $(id).disabled = !canExport();
   $('show-excluded').classList.toggle('hidden', !state?.out.some(x => x.belowTarget));
+  const partial = !!state?.out.some(x => !x.belowTarget) && !!state?.out.some(x => x.belowTarget);
+  $('full-order').classList.toggle('hidden', !partial);
+  $('full-order-note').classList.toggle('hidden', !partial);
+  $('full-order').disabled = true;
+  if (partial) {
+    try {
+      fullOrderData(state);
+      $('full-order').disabled = requiresReview() && !approved();
+      $('full-order-note').textContent = 'Если рабочая программа не принимает неполную выгрузку, можно скачать все строки в прежнем формате. Исключённые товары сохранят исходную цену и исходную маржу ниже цели. Только ручное скачивание.';
+    } catch (e) { $('full-order-note').textContent = e.message; }
+  }
   $('export-note').classList.toggle('no-export', !eligible);
   $('export-note').textContent = !eligible ? 'В экспорт: 0 из ' + (state?.out.length || 0) + '. Для достижения выбранной маржи каждой позиции нужна целая цена выше исходной. Повышение запрещено. Проверьте исключённые позиции или уменьшите цель (для ВМТ минимум 20%).' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены округлены вверх до целого рубля.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
 }
@@ -258,6 +269,11 @@ $('error-search').addEventListener('input', renderErrors);
 $('search').addEventListener('input', () => state && renderTable());
 $('only-risk').addEventListener('change', () => state && renderTable());
 $('download').addEventListener('click', action(downloadResult));
+$('full-order').addEventListener('click', action(() => {
+  authorize();
+  window.XLSX.writeFile(fullOrderBook(window.XLSX, state), 'KalMargin_full_order.xlsx');
+  $('export-note').textContent = 'Запрошено скачивание всех ' + state.out.length + ' строк. Исключённые товары сохранены по исходной цене без изменения.';
+}));
 $('show-excluded').addEventListener('click', () => { if (state && !state.errors?.length) { $('search').value = ''; $('only-risk').checked = true; renderTable(); $('results').scrollIntoView({ block: 'start' }); } });
 $('accept-risk').addEventListener('change', () => { if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); } });
 for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('change', () => {

@@ -1,4 +1,4 @@
-import { exportableRows, assertPriceRows } from './core.js?v=0.1.6';
+import { exportableRows, assertPriceRows, assertExport, decimal, exact } from './core.js?v=0.1.7';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
@@ -11,8 +11,7 @@ export function resultRows(state) {
 }
 export function csv(state) { return '\uFEFF' + resultRows(state).map(r => r.map(quote).join(';')).join('\r\n'); }
 export function clipboard(state) { return resultRows(state).map(r => r.join('\t')).join('\n'); }
-export function resultBook(XLSX, state) {
-  const eligible = exportableRows(state);
+function legacyWorkbook(XLSX, state, eligible) {
   const rows = [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [x.code, x.final, x.finalMargin / 100])];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
   for (let r = 1; r < rows.length; r++) {
@@ -27,6 +26,40 @@ export function resultBook(XLSX, state) {
   XLSX.utils.book_append_sheet(wb, sheet, 'Результат');
   XLSX.utils.book_append_sheet(wb, summary, 'Сводка');
   return wb;
+}
+export function resultBook(XLSX, state) {
+  return legacyWorkbook(XLSX, state, exportableRows(state));
+}
+// Optional manual recovery: retain the original price of excluded rows, never raise or discount them.
+export function fullOrderData(state) {
+  assertExport(state);
+  if (!state.out.some(row => row.belowTarget)) throw new Error('Исключённых позиций нет — используйте обычный экспорт.');
+  const scale = 1000000n;
+  const rows = state.out.map(row => {
+    if (!row.belowTarget) return row;
+    const value = decimal(row.price);
+    if (value % scale !== 0n || value < scale) throw new Error('Полная выгрузка невозможна: исходная цена исключённой позиции содержит копейки.');
+    return { ...row, final: Number(value / scale), finalMargin: row.currentMargin };
+  });
+  const prices = new Map();
+  for (const row of rows) {
+    if (prices.has(row.code) && prices.get(row.code) !== row.final) throw new Error('Полная выгрузка невозможна: одинаковый код имеет разные цены.');
+    prices.set(row.code, row.final);
+  }
+  let sum = 0n, cost = 0n, before = 0n, offset = 0n;
+  for (const row of rows) {
+    const q = decimal(row.qty);
+    sum += BigInt(row.final) * scale * q;
+    cost += decimal(row.cost) * q;
+    before += decimal(row.price) * q;
+    offset += decimal(row.priceOffset ?? '0') * q;
+  }
+  const net = sum-offset;
+  return { rows, summary: { sum: exact(sum,12), cost: exact(cost,12), profit: exact(net-cost,12), before: exact(before,12), beforeProfit: exact(before-offset-cost,12), margin: net ? Number(net-cost)/Number(net)*100 : 0 } };
+}
+export function fullOrderBook(XLSX, state) {
+  const data = fullOrderData(state);
+  return legacyWorkbook(XLSX, { target: state.target, summary: data.summary }, data.rows);
 }
 export function diagnostics(state, { commercial = false, filename = false } = {}) {
   if (!state) throw new Error('Нет отчёта');

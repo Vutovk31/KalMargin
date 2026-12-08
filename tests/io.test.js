@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { XLSX } from '../scripts/xlsx.js';
 import { calculate } from '../src/core.js';
 import { readWorkbook, locate, LIMITS } from '../src/import.js';
-import { csv, clipboard, resultBook, diagnostics, safeText } from '../src/export.js';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics, safeText } from '../src/export.js';
 const input = name => readFileSync(new URL('../fixtures/' + name, import.meta.url));
 for (const ext of ['xls', 'xlsx']) test('real binary synthetic ' + ext + ' import/export values and types', () => {
   const imported = readWorkbook(XLSX, input('synthetic-order.' + ext));
@@ -127,4 +127,21 @@ test('legacy XLSX export schema stays fixed even when internal summary gains fie
   assert.equal(output.Sheets['Результат'].B2.v, 507);
   assert.equal(output.Sheets['Сводка']['!ref'], 'A1:B8');
   assert.deepEqual(Array.from(XLSX.utils.sheet_to_json(output.Sheets['Сводка'], { header: 1 }), r => r[0]), ['Показатель', 'Цель, %', 'sum', 'cost', 'profit', 'before', 'beforeProfit', 'margin']);
+});
+
+test('full order recovery uses the same legacy workbook schema and leaves excluded prices unchanged', () => {
+  const s = calculate([{ code: 'a', qty: 2, price: 200, cost: 100 }, { code: 'b', qty: 1, price: 100, cost: 90 }], '16');
+  const book = x => XLSX.read(XLSX.write(x, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  const normal = book(resultBook(XLSX, s)), full = book(fullOrderBook(XLSX, s));
+  assert.equal(normal.Sheets['Результат']['!ref'], 'A1:C2');
+  assert.deepEqual(Array.from(full.SheetNames), Array.from(normal.SheetNames));
+  assert.equal(full.Sheets['Результат']['!ref'], 'A1:C3');
+  assert.equal(full.Sheets['Результат'].B2.v, 120);
+  assert.equal(full.Sheets['Результат'].B3.v, 100);
+  assert.equal(full.Sheets['Результат'].B3.t, 'n');
+  assert.equal(full.Sheets['Результат'].C3.v, 0.1);
+  assert.equal(full.Sheets['Сводка']['!ref'], 'A1:B8');
+  assert.equal(fullOrderData(s).summary.sum, '340');
+  assert.throws(() => fullOrderBook(XLSX, calculate([{ code: 'a', qty: 1, price: 100.25, cost: 90 }, { code: 'b', qty: 1, price: 200, cost: 100 }], '16')), /копейки/);
+  assert.throws(() => fullOrderBook(XLSX, calculate([{ code: 'a', qty: 1, price: 100, cost: 90 }, { code: 'a', qty: 1, price: 200, cost: 100 }], '16')), /разные цены/);
 });

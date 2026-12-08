@@ -1,4 +1,4 @@
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.7';
 export const RULES = 'whole-ruble-price-offset-v6';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;

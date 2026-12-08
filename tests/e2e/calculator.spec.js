@@ -304,3 +304,21 @@ test('order price basis is used automatically and standard export remains intact
   await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('6');
   await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('507');
 });
+
+test('manual full-order retry keeps excluded prices and standard export stays unchanged', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#target').fill('16');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара'],['a',2,200,100],['b',1,100,90]]), 'Order');
+  await page.locator('#file').setInputFiles({ name: 'partial.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  const pending = page.waitForEvent('download');
+  await page.locator('#calc').click();
+  const normal = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(normal.Sheets['Результат']['!ref']).toBe('A1:C2');
+  const full = XLSX.read(await download(page, '#full-order'), { type: 'buffer' });
+  expect(full.Sheets['Результат']['!ref']).toBe('A1:C3');
+  expect(full.Sheets['Результат'].B3.v).toBe(100);
+  expect(full.Sheets['Сводка']['!ref']).toBe('A1:B8');
+  await page.locator('#target').fill('20');
+  await expect(page.locator('#full-order')).toBeHidden();
+});
