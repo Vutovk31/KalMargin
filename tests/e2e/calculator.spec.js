@@ -117,8 +117,11 @@ test('malicious-looking SKU and sheet name are rendered only as text', async ({ 
 test('stalled worker times out and allows a retry', async ({ page }) => {
   await page.clock.install();
   await page.route('**/src/import-worker.js*', r => r.fulfill({ contentType: 'application/javascript', body: 'self.onmessage = () => {};' }));
-  await page.goto('/'); await upload(page);
-  await expect(page.locator('#calc')).toHaveText('Обработка…');
+  await page.goto('/');
+  const workerRequest = page.waitForRequest(request => request.url().includes('/src/import-worker.js'));
+  await upload(page);
+  await workerRequest;
+  await expect(page.locator('#calc-progress')).toHaveText('Обработка Excel…');
   await page.clock.fastForward(15001);
   await expect(page.locator('#error')).toContainText('Превышено время');
   await expect(page.locator('#calc')).toBeEnabled();
