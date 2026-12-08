@@ -1,6 +1,6 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.3';
-import { LIMITS, readWorkbook } from './import.js?v=0.1.3';
-import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.3';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.4';
+import { LIMITS, readWorkbook } from './import.js?v=0.1.4';
+import { csv, clipboard, resultBook, diagnostics } from './export.js?v=0.1.4';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -9,13 +9,11 @@ function loadPreferences() {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
     if (typeof saved?.autoDownload === 'boolean') $('auto-download').checked = saved.autoDownload;
     if (typeof saved?.autoApprove === 'boolean') $('auto-approve').checked = saved.autoApprove;
-    if (typeof saved?.priceOnly === 'boolean') $('price-only').checked = saved.priceOnly;
-    if (typeof saved?.reserve === 'string' && /^\d(?:\.\d{1,2})?$/.test(saved.reserve) && Number(saved.reserve) <= 5) $('reserve').value = saved.reserve;
   } catch { $('settings-hint').textContent = 'Локальные настройки недоступны. Переключатели действуют до обновления страницы.'; }
 }
 function savePreferences() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ autoDownload: $('auto-download').checked, autoApprove: $('auto-approve').checked, priceOnly: $('price-only').checked, reserve: $('reserve').value }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ autoDownload: $('auto-download').checked, autoApprove: $('auto-approve').checked }));
     $('settings-hint').textContent = 'Настройки сохранены в этом браузере. Ошибки по-прежнему блокируют экспорт.';
   } catch { $('settings-hint').textContent = 'Не удалось сохранить настройки. Переключатели действуют до обновления страницы.'; }
 }
@@ -39,6 +37,7 @@ function invalidate() {
   $('risk-control').classList.add('hidden');
   for (const id of ['download', 'csv', 'copy']) $(id).disabled = true;
   $('export-note').textContent = 'Загрузите файл и выполните расчёт.';
+  $('export-note').classList.remove('no-export'); $('show-excluded').classList.add('hidden');
   progress(selected ? 'Файл готов к расчёту.' : 'Выберите Excel-файл.');
   update();
 }
@@ -92,7 +91,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.1.3', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.1.4', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -140,7 +139,7 @@ async function run() {
   $('calc').disabled = true; $('calc').textContent = 'Обработка…';
   try {
     // Validate target before allocating workbook memory.
-    calculate([], $('target').value, { reserve: $('reserve').value });
+    calculate([], $('target').value);
     progress('Чтение файла…');
     const buffer = await readFileBuffer(file);
     if (id !== generation) return;
@@ -156,7 +155,7 @@ async function run() {
       error('Найдено несколько подходящих листов. Выберите нужный и повторите расчёт.');
       return;
     }
-    state = calculate(imported.records, $('target').value, { file: file.name, sheet: imported.sheet, warnings: imported.warnings, reserve: $('reserve').value });
+    state = calculate(imported.records, $('target').value, { file: file.name, sheet: imported.sheet, warnings: imported.warnings });
     state.errors.push(...imported.errors);
     if (!state.out.length && !state.errors.length) state.errors.push({ errorCode: 'EMPTY', reason: 'Нет строк с товарами' });
     if (state.errors.length) {
@@ -193,12 +192,12 @@ function renderTable() {
   for (const x of rows.slice(0, 500)) {
     const tr = document.createElement('tr');
     if (x.belowTarget) tr.className = 'risk';
-    for (const value of [x.code, x.price, String(x.final), pct(x.currentMargin), pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
+    for (const value of [x.code, x.price, x.belowTarget ? '— (нужно ' + x.requiredPrice + ' ₽)' : String(x.final), pct(x.currentMargin), x.belowTarget ? '—' : pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     $('tbody').append(tr);
   }
-  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; исключено по порогу или запасу: ${state.out.filter(x => x.belowTarget).length}.`;
+  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; исключено по порогу: ${state.out.filter(x => x.belowTarget).length}.`;
 }
 function render() {
   const s = state.summary;
@@ -206,12 +205,12 @@ function render() {
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
   $('comparison').textContent = `До: сумма ${money(s.before)}, прибыль ${money(s.beforeProfit)}. После: сумма ${money(s.sum)}, прибыль ${money(s.profit)}.`;
   empty('pills');
-  for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Запас: +' + state.reserve + ' п.п. и 1 ₽', 'Лист: ' + state.sheet]) {
+  for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Лист: ' + state.sheet]) {
     const span = document.createElement('span'); span.className = 'pill'; span.textContent = label; $('pills').append(span);
   }
   const risky = state.out.filter(x => x.belowTarget).length;
   const warnings = state.warnings || [];
-  $('warnings').textContent = `Исключено (порог или запас +1 ₽): ${risky}. Эти позиции не попадут в экспорт. GIGANT и INFORCE: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `Строка ${x.sourceRow}: ${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
+  $('warnings').textContent = `Исключено по порогу: ${risky}. Эти позиции не попадут в экспорт. GIGANT и INFORCE: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `Строка ${x.sourceRow}: ${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
@@ -231,7 +230,9 @@ function syncExport() {
   $('risk-control').classList.toggle('hidden', !requiresReview() || $('auto-approve').checked);
   const eligible = state?.out.filter(x => !x.belowTarget).length || 0;
   for (const id of ['download', 'csv', 'copy']) $(id).disabled = !canExport();
-  $('export-note').textContent = !eligible ? 'Нет позиций для безопасного экспорта.' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены в целых рублях, с запасом +1 ₽.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
+  $('show-excluded').classList.toggle('hidden', !state?.out.some(x => x.belowTarget));
+  $('export-note').classList.toggle('no-export', !eligible);
+  $('export-note').textContent = !eligible ? 'В экспорт: 0 из ' + (state?.out.length || 0) + '. Для достижения выбранной маржи каждой позиции нужна целая цена выше исходной. Повышение запрещено. Проверьте исключённые позиции или уменьшите цель (для ВМТ минимум 20%).' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены округлены вверх до целого рубля.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
 }
 function maybeAutoDownload() {
   if (!$('auto-download').checked || autoDownloaded || !canExport()) return;
@@ -240,7 +241,7 @@ function maybeAutoDownload() {
 }
 function downloadResult() {
   authorize();
-  window.XLSX.writeFile(resultBook(window.XLSX, state, $('price-only').checked), $('price-only').checked ? 'KalMargin_prices.xlsx' : 'KalMargin_result.xlsx');
+  window.XLSX.writeFile(resultBook(window.XLSX, state), 'KalMargin_result.xlsx');
   $('export-note').textContent = 'Запрошено скачивание Excel: ' + state.out.filter(x => !x.belowTarget).length + ' позиций. Исключено: ' + state.out.filter(x => x.belowTarget).length + (requiresReview() && $('auto-approve').checked ? '. Предупреждения подтверждены автоматически' : '') + '. Если файл не появился, нажмите Excel.';
 }
 function save(data, type, name) {
@@ -252,20 +253,19 @@ function action(fn) { return async () => { clearError(); try { await fn(); } cat
 $('file').addEventListener('change', e => choose(e.target.files[0]));
 $('calc').addEventListener('click', run);
 $('target').addEventListener('input', invalidate);
-$('reserve').addEventListener('input', () => { invalidate(); savePreferences(); });
-$('price-only').addEventListener('change', () => { savePreferences(); if (state && !state.errors?.length) syncExport(); });
 $('sheet').addEventListener('change', invalidate);
 $('error-search').addEventListener('input', renderErrors);
 $('search').addEventListener('input', () => state && renderTable());
 $('only-risk').addEventListener('change', () => state && renderTable());
 $('download').addEventListener('click', action(downloadResult));
+$('show-excluded').addEventListener('click', () => { if (state && !state.errors?.length) { $('search').value = ''; $('only-risk').checked = true; renderTable(); $('results').scrollIntoView({ block: 'start' }); } });
 $('accept-risk').addEventListener('change', () => { if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); } });
 for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('change', () => {
   savePreferences();
   if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); }
 });
-$('csv').addEventListener('click', action(() => { authorize(); save(csv(state, $('price-only').checked), 'text/csv;charset=utf-8', 'KalMargin_result.csv'); }));
-$('copy').addEventListener('click', action(async () => { authorize(); await navigator.clipboard.writeText(clipboard(state, $('price-only').checked)); $('export-note').textContent = 'Результат скопирован в буфер обмена.'; }));
+$('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', 'KalMargin_result.csv'); }));
+$('copy').addEventListener('click', action(async () => { authorize(); await navigator.clipboard.writeText(clipboard(state)); $('export-note').textContent = 'Результат скопирован в буфер обмена.'; }));
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));
 $('template').addEventListener('click', action(() => {
   const wb = window.XLSX.utils.book_new();

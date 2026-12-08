@@ -4,8 +4,6 @@ for (const target of ['15', '0', '99.99']) test(`provided real workbook: indepen
   test.skip(!process.env.KALMARGIN_REAL_SAMPLE, 'Private real workbook is supplied only in the acceptance environment');
   await page.goto('/');
   await page.locator('#target').fill(target);
-  await page.locator('#reserve').fill('0');
-  await page.locator('#price-only').uncheck();
   await page.locator('#auto-download').uncheck();
   await page.locator('#file').setInputFiles(process.env.KALMARGIN_REAL_SAMPLE);
   await page.locator('#calc').click();

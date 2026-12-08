@@ -1,5 +1,5 @@
-export const VERSION = '0.1.3';
-export const RULES = 'whole-ruble-margin-reserve-v4';
+export const VERSION = '0.1.4';
+export const RULES = 'whole-ruble-ceil-v5';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -48,15 +48,8 @@ export function effectiveTarget(input, target) {
   const protectedBrand = [input.brand, input.name].some(value => /(?:^|[^\p{L}\p{N}])(GIGANT|INFORCE)(?=$|[^\p{L}\p{N}])/iu.test(String(value ?? '')));
   return protectedBrand && requested < 20000000n ? 20000000n : requested;
 }
-export function reserveValue(value) {
-  const reserve = targetValue(value);
-  if (reserve > 5000000n) fail('RESERVE', 'Запас маржи: от 0 до 5 п.п.');
-  return reserve;
-}
-export function calculateRow(input, target, reserve = '0') {
-  const floor = effectiveTarget(input, target);
-  const requested = floor + reserveValue(reserve);
-  const t = requested > 99990000n ? 99990000n : requested;
+export function calculateRow(input, target) {
+  const t = effectiveTarget(input, target);
   const price = decimal(input.price), cost = decimal(input.cost), qty = decimal(input.qty);
   if (price <= 0n || cost < 0n || qty <= 0n || qty > 1000000n * SCALE) fail('RANGE', 'Цена и количество должны быть положительными; закупка ≥ 0; количество ≤ 1 000 000');
   const cap = price / SCALE;
@@ -64,24 +57,21 @@ export function calculateRow(input, target, reserve = '0') {
   const denominator = 100n * SCALE - t;
   const numerator = cost * 100n;
   const required = (numerator + denominator - 1n) / denominator;
-  const minimum = (required < 1n ? 1n : required) + 1n; // Mandatory additional ruble after rounding up.
+  const minimum = required < 1n ? 1n : required;
   const final = Number(minimum > cap ? cap : minimum);
   if (!validPrice(final)) fail('PRICE', 'Недопустимая итоговая цена');
-  const marginTooLow = BigInt(final) * denominator < numerator;
-  const bufferMissing = BigInt(final) < minimum;
-  const belowTarget = marginTooLow || bufferMissing;
+  const belowTarget = BigInt(final) * denominator < numerator;
   return { ...input, code: String(input.code), price: exact(price), cost: exact(cost), qty: exact(qty), final,
     currentMargin: Number((price - cost)) / Number(price) * 100,
     finalMargin: Number(BigInt(final) * SCALE - cost) / (final * Number(SCALE)) * 100,
-    effectiveTarget: exact(t), baseTarget: exact(floor), changed: BigInt(final) * SCALE !== price, belowTarget,
-    reason: marginTooLow ? `Исключён: маржа ниже ${exact(t)}%, повышение цены запрещено` : bufferMissing ? 'Исключён: нет запаса +1 ₽ без повышения исходной цены' : `OK · порог ${exact(t)}% · +1 ₽` };
+    effectiveTarget: exact(t), requiredPrice: minimum.toString(), changed: BigInt(final) * SCALE !== price, belowTarget,
+    reason: belowTarget ? `Не выгружается: для ${exact(t)}% нужна цена ${minimum} ₽, выше исходной ${exact(price)} ₽` : `OK · порог ${exact(t)}%` };
 }
 export function calculate(records, target, metadata = {}) {
   targetValue(target);
-  const reserve = exact(reserveValue(metadata.reserve ?? '0'));
   const out = [], errors = [];
   for (const record of records) {
-    try { out.push(calculateRow(record, target, reserve)); }
+    try { out.push(calculateRow(record, target)); }
     catch (error) { errors.push({ sourceRow: record.sourceRow, code: record.code, input: { price: record.price, cost: record.cost, qty: record.qty }, errorCode: error.code || 'CALCULATION', reason: error.message }); }
   }
   let sum = 0n, cost = 0n, before = 0n;
@@ -91,20 +81,20 @@ export function calculate(records, target, metadata = {}) {
     cost += decimal(row.cost) * q;
     before += decimal(row.price) * q;
   }
-  return { ...metadata, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), reserve, out, errors,
+  return { ...metadata, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), out, errors,
     summary: { sum: exact(sum, 12), cost: exact(cost, 12), profit: exact(sum - cost, 12), before: exact(before, 12), beforeProfit: exact(before - cost, 12), margin: sum ? Number(sum - cost) / Number(sum) * 100 : 0 } };
 }
-export function assertPriceRows(rows, target, reserve = '0') {
+export function assertPriceRows(rows, target) {
   for (const row of rows) {
     if (!validPrice(row.final) || BigInt(row.final) * SCALE > decimal(row.price)) fail('EXPORT_PRICE', 'Экспорт заблокирован: цена должна быть целой, положительной и не выше исходной');
-    const verified = calculateRow(row, target, reserve);
-    if (verified.final !== row.final || verified.finalMargin !== row.finalMargin || verified.belowTarget !== row.belowTarget || verified.effectiveTarget !== row.effectiveTarget || verified.baseTarget !== row.baseTarget) fail('EXPORT_STALE', 'Экспорт заблокирован: результат не соответствует исходным данным');
+    const verified = calculateRow(row, target);
+    if (verified.final !== row.final || verified.finalMargin !== row.finalMargin || verified.belowTarget !== row.belowTarget || verified.effectiveTarget !== row.effectiveTarget || verified.requiredPrice !== row.requiredPrice) fail('EXPORT_STALE', 'Экспорт заблокирован: результат не соответствует исходным данным');
   }
   return rows;
 }
 export function assertExport(state) {
   if (!state || state.errors?.length || !state.out?.length) fail('EXPORT_BLOCKED', 'Экспорт заблокирован: исправьте ошибки и выполните расчёт заново');
-  assertPriceRows(state.out, state.target, state.reserve);
+  assertPriceRows(state.out, state.target);
   return state;
 }
 

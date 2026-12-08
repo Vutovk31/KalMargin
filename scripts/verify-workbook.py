@@ -28,7 +28,7 @@ for sheet in source:
                 assert cap >= 1, 'Source needs an impossible positive whole-ruble price'
                 brand_text = ' '.join(str(row[values.index(name)]) for name in ['Название товара', 'Бренд'] if name in values)
                 floor = max(target, Decimal(20)) if re.search(r'(?<![^\W_])(?:GIGANT|INFORCE)(?![^\W_])', brand_text, re.I) else target
-                minimum = max(1, int((cost / (1-floor/100)).to_integral_value(rounding=ROUND_CEILING))) + 1
+                minimum = max(1, int((cost / (1-floor/100)).to_integral_value(rounding=ROUND_CEILING)))
                 final = min(cap, minimum)
                 if final < minimum or final * (1-floor/100) < cost:
                     continue
