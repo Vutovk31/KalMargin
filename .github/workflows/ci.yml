@@ -22,6 +22,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kalmargin-test-build
+          path: dist/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-failure-evidence

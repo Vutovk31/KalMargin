@@ -1,8 +1,8 @@
-import { calculate, exportableRows, targetValue, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.0';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.0';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.0';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.0';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview } from './workspace.js?v=0.3.0';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.1';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.1';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.1';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.1';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.1';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -14,10 +14,10 @@ function historyEnabled() {
   catch { return false; }
 }
 function rememberTarget() {
-  try { targetValue($('target').value); localStorage.setItem(TARGET_KEY, $('target').value); } catch { /* invalid value or unavailable storage */ }
+  try { workspaceTarget($('target').value); localStorage.setItem(TARGET_KEY, $('target').value); } catch { /* invalid value or unavailable storage */ }
 }
 function loadTarget() {
-  try { const saved = localStorage.getItem(TARGET_KEY); if (saved !== null) { targetValue(saved); $('target').value = saved; } } catch { /* use default */ }
+  try { const saved = localStorage.getItem(TARGET_KEY); if (saved !== null) { workspaceTarget(saved); $('target').value = saved; } } catch { /* use default */ }
 }
 function historyMessage(message) { $('history-status').textContent = message; }
 function historyFailed(error) { historyMessage('История недоступна: ' + (error?.message || 'ошибка локального хранилища') + '. Расчёт и Excel работают независимо.'); }
@@ -54,6 +54,7 @@ async function recordHistory(snapshot) {
 }
 function restoreCalculation(entry) {
   const restored = restoreEntry(entry);
+  workspaceTarget(restored.target);
   choose(null); $('file').value = ''; $('search').value = ''; $('only-risk').checked = false;
   $('target').value = restored.target; rememberTarget();
   $('filename').textContent = 'История: ' + (entry.order || 'расчёт без номера');
@@ -166,7 +167,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.0', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.1', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -214,7 +215,7 @@ async function run() {
   $('calc').disabled = true; $('calc').textContent = 'Обработка…';
   try {
     // Validate target before allocating workbook memory.
-    calculate([], $('target').value);
+    workspaceTarget($('target').value);
     progress('Чтение файла…');
     const buffer = await readFileBuffer(file);
     if (id !== generation) return;
@@ -293,7 +294,7 @@ function render() {
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
-  empty('scenario-body'); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
+  empty('scenario-body'); $('scenario-targets').value=scenarioPresets(state.target).join(' '); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
 }
 function runScenarios() {
   empty('scenario-body');
@@ -301,9 +302,13 @@ function runScenarios() {
     if (!state || state.errors?.length) throw new Error('Сначала рассчитайте заказ.');
     const targets = $('scenario-targets').value.split(/[;\s]+/).filter(Boolean).map(t=>t.replace(',','.'));
     const rows = compareScenarios(state,targets);
+    const baseline=orderMetrics(state);
     for(const r of rows){
       const tr=document.createElement('tr');
-      for(const v of [r.target+'%',money(r.after),money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]){
+      if(r.target===state.target)tr.className='active-scenario';
+      const diff=discountAmount(baseline.after,r.after);
+      const delta=diff==='0'?'0 ₽':diff.startsWith('-')?'+'+money(diff.slice(1)):'−'+money(diff);
+      for(const v of [r.target+'%'+(r.target===state.target?' · текущая':''),money(r.after),delta,money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]){
         const td=document.createElement('td');td.textContent=v;tr.append(td);
       }
       const td=document.createElement('td'),button=document.createElement('button');
@@ -355,7 +360,7 @@ async function runBatch(){
   if(!files.length||files.length>10){$('batch-status').textContent='Выберите от 1 до 10 файлов.';return;}
   if(files.reduce((sum,f)=>sum+f.size,0)>20*1024*1024){$('batch-status').textContent='Общий размер пакета не более 20 МБ.';return;}
   const target=$('batch-target').value;
-  try{targetValue(target);}catch(e){$('batch-status').textContent=e.message;return;}
+  try{workspaceTarget(target);}catch(e){$('batch-status').textContent=e.message;return;}
   const id=++batchGeneration, gen=generation;
   batchBusy=true;batchItems=[];renderBatch();update();
   $('batch-status').textContent='Обработка '+files.length+' файлов…';
@@ -426,6 +431,7 @@ function save(data, type, name) {
 }
 function action(fn) { return async () => { clearError(); try { await fn(); } catch (e) { error(e.message); } }; }
 $('scenario-run').addEventListener('click',runScenarios);
+$('scenario-presets').addEventListener('click',()=>{try{$('scenario-targets').value=scenarioPresets(state?.target||$('target').value).join(' ');runScenarios();}catch(e){$('scenario-status').textContent=e.message;}});
 $('batch-files').addEventListener('change',()=>{if(!batchBusy){batchItems=[];renderBatch();update();}});
 $('batch-run').addEventListener('click',()=>{void runBatch();});
 $('batch-clear').addEventListener('click',()=>{

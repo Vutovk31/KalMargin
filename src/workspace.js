@@ -1,5 +1,18 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.0';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.1';
 const S=1000000n;
+export const MIN_WORKSPACE_TARGET='5';
+// UI policy only; stable calculation primitives remain unchanged.
+export function workspaceTarget(value){
+  const t=targetValue(value);
+  if(t<5000000n)throw new Error('Минимальная целевая маржинальность — 5%. Для ВМТ — не ниже 20%.');
+  return t;
+}
+export function scenarioPresets(target){
+  const t=workspaceTarget(target), step=5000000n, max=99990000n;
+  const values=[t-2n*step,t-step,t,t+step,t+2n*step].filter(x=>x>=5000000n&&x<=max);
+  if(!values.includes(5000000n)&&t<10000000n)values.unshift(5000000n);
+  return [...new Set(values)].map(v=>exact(v));
+}
 export function orderMetrics(state) {
   assertExport(state);
   let before=0n, after=0n, cost=0n, offset=0n, eligible=0;
@@ -16,7 +29,7 @@ export function orderMetrics(state) {
 }
 export function compareScenarios(state, targets) {
   assertExport(state);
-  const unique=[...new Set(targets.map(t=>exact(targetValue(t))))];
+  const unique=[...new Set(targets.map(t=>exact(workspaceTarget(t))))];
   if(unique.length<2||unique.length>5) throw new Error('Укажите от 2 до 5 разных целей.');
   return unique.map(target=>{
     const next=calculate(state.out,target,{file:state.file,sheet:state.sheet,warnings:state.warnings||[]});
@@ -24,6 +37,7 @@ export function compareScenarios(state, targets) {
   });
 }
 export function batchState(imported,target,file) {
+  workspaceTarget(target);
   if(!imported.records) throw new Error('Несколько листов: обработайте файл отдельно в калькуляторе.');
   const state=calculate(imported.records,target,{file,sheet:imported.sheet,warnings:imported.warnings||[]});
   state.errors.push(...(imported.errors||[]));
