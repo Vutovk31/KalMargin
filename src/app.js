@@ -1,8 +1,8 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.2';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.2';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.2';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.2';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.2';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.3';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.3';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.3';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.3';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.3';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -167,7 +167,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.2', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.3', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;

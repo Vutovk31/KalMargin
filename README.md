@@ -67,3 +67,6 @@ Restored the exact stable header and main-screen arrangement, retained classic r
 
 ## v0.3.2 candidate — Classic red/white motion
 Minimum ordinary target 10%, VMT GIGANT/INFORCE 20%, scenario increment stays 5 percentage points. Classic main layout and lower financial panel retained. Replace warm yellow/red gradient with white/light-grey background, subtle red diagonal accents and one slow transform-only CSS animation; respects reduced-motion. Duplicate Excel and clipboard actions at bottom share the same authorization, output and disabled state as top. Core/export logic unchanged apart from version/cache. Candidate only; corporate field acceptance still required.
+
+## v0.3.3 — Visual Polish
+Visual-only update: warm yellow, coral, pink and violet aurora gradients, two slow transform animations with reduced-motion support, opaque white cards and refined buttons, table and financial summary. No remote assets. HTML structure, calculation rules, 10%/20% floors, history, scenario comparison and export unchanged. Version/cache identifiers refreshed. No performance benchmark on corporate hardware or owner visual acceptance yet.

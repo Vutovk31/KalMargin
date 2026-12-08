@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Онлайн-калькулятор снижения цены до выбранной маржинальности">
-  <title>Калькулятор маржинальности · версия 0.3.2</title>
+  <title>Калькулятор маржинальности · версия 0.3.3</title>
   <style>
     :root{--bg:#edf3fa;--card:#fff;--text:#172033;--muted:#667085;--line:#d7e0ec;--primary:#405cf5;--danger:#e91e63;--success:#079455;--shadow:0 14px 35px rgba(35,55,90,.12)}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--text);background:radial-gradient(circle at 50% -10%,rgba(64,92,245,.13),transparent 35%),var(--bg)}
@@ -38,12 +38,14 @@ body{background:#f9f1f2;background-image:radial-gradient(ellipse at 12% 12%,#ffd
 
 /* Refined classic layout: preserve stable screen structure and interactions. */
 :root{--text:#23242b;--muted:#68636a;--line:#e2d8db;--primary:#c90c23;--card:#fff}
-body{background:#f8f7f8;background-image:linear-gradient(135deg,#fff 0%,#f6f3f4 55%,#fff 100%);animation:none;isolation:isolate}
+/* Aurora: static gradient fallback and two slow compositor-friendly color layers. */
+body{background:#faf3f7;background-image:linear-gradient(125deg,#fff0d9 0%,#fce5e9 38%,#f4e7ff 74%,#fff4ed 100%);animation:none;isolation:isolate}
 body::before,body::after{content:"";position:fixed;pointer-events:none;z-index:-1}
-body::before{inset:-12%;background:radial-gradient(ellipse at 8% 18%,#c90c231c 0%,transparent 43%),radial-gradient(ellipse at 93% 83%,#c90c2317 0%,transparent 40%);animation:brand-drift 28s ease-in-out infinite alternate}
-body::after{inset:0;background:repeating-linear-gradient(135deg,transparent 0 76px,#c90c2306 76px 78px,transparent 78px 154px);mask-image:linear-gradient(90deg,#000,transparent 27%,transparent 73%,#000)}
-@keyframes brand-drift{from{transform:translate3d(-2%,-1%,0)}to{transform:translate3d(3%,2%,0)}}
-@media(prefers-reduced-motion:reduce){body::before{animation:none}}
+body::before{inset:-14%;background:radial-gradient(ellipse at 13% 17%,rgba(255,193,73,.58) 0%,transparent 44%),radial-gradient(ellipse at 86% 18%,rgba(242,91,127,.46) 0%,transparent 43%),radial-gradient(ellipse at 70% 87%,rgba(165,114,237,.38) 0%,transparent 48%);animation:brand-drift 28s ease-in-out infinite alternate}
+body::after{inset:-14%;background:radial-gradient(ellipse at 12% 85%,rgba(237,79,104,.33) 0%,transparent 40%),radial-gradient(ellipse at 86% 64%,rgba(255,207,116,.34) 0%,transparent 44%),radial-gradient(ellipse at 44% 8%,rgba(255,255,255,.5) 0%,transparent 42%);animation:aurora-drift 34s ease-in-out infinite alternate}
+@keyframes brand-drift{from{transform:translate3d(-4%,-3%,0) scale(1)}to{transform:translate3d(5%,4%,0) scale(1.06)}}
+@keyframes aurora-drift{from{transform:translate3d(4%,2%,0) scale(1.03)}to{transform:translate3d(-4%,-3%,0) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
 .shell{position:relative}
 .shell{padding-top:25px}.hero{padding:8px 0 12px;margin-bottom:22px}.hero h1{font-weight:800;letter-spacing:-.035em}.hero p{line-height:1.45}.card{border-color:#ead9dc;border-radius:17px;box-shadow:0 12px 32px #57202b0e}
 .drop{border-color:#dcaeb7;background:linear-gradient(145deg,#fffafb,#fbf5f6);transition:background .18s,border-color .18s}.drop.over,.drop:focus-within{background:#fff0f3;border-color:var(--primary)}
@@ -53,11 +55,21 @@ body::after{inset:0;background:repeating-linear-gradient(135deg,transparent 0 76
 #scenario-details{padding:14px 16px;border:1px solid #e4dadd;border-radius:12px;background:#fff}#scenario-details summary,.history-panel summary{font-weight:750;cursor:pointer}#scenario-targets,.batch-controls input[type=file]{font:inherit;max-width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:white}#scenario-body tr.active-scenario{background:#fff0f2}#scenario-body .btn{min-height:34px;padding:7px 11px}.batch-controls{display:grid;grid-template-columns:1fr 1fr;gap:18px}.history-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line)}.history-item p{font-size:13px;color:var(--muted);margin:5px 0}.history-item strong{overflow-wrap:anywhere}.history-item .actions{flex-shrink:0}.history-item .actions label{font-size:13px}.discount-line{font-size:15px;margin:14px 0 0;font-weight:650;text-align:center}#history-overview:empty{display:none}
 @media(max-width:760px){.whole-grid{grid-template-columns:1fr 1fr}.batch-controls{grid-template-columns:1fr}.history-item{align-items:flex-start;flex-direction:column}.history-item .actions{flex-wrap:wrap}}
 .bottom-export{padding-top:14px;border-top:1px solid var(--line)}#bottom-export-status:empty{display:none}
+/* Visual polish only: no structural or interaction changes. */
+:root{--text:#29242c;--muted:#635a65;--line:#e8dce2;--primary:#c90c23;--card:#fff;--shadow:0 12px 36px rgba(88,40,75,.09)}
+.hero h1{color:#b40b24;text-shadow:0 2px 14px #ffffff80}.hero p{color:#514650}.version{background:#fffbfc;border-color:#edc7d0;box-shadow:0 2px 8px #9c24440b}.credit{color:#62505d!important}
+.card{background:#fff;border:1px solid #fff;border-radius:18px;box-shadow:0 12px 38px #63354d12,0 1px 5px #63354d09}
+.label{color:#352933}.field input[type=number]{border-color:#e8dce2;box-shadow:0 1px 2px #55253a08}.field input[type=number]:focus{border-color:#c90c23;box-shadow:0 0 0 4px #c90c2314}
+.drop{background:linear-gradient(135deg,#fff7f8,#fdf8ff 60%,#fffaf1);border-color:#dfb4c1}.drop.over,.drop:focus-within{background:linear-gradient(135deg,#ffebf0,#f5ebff);border-color:#c90c23}.filename{color:#b00c28}
+.primary,.cyan{background:linear-gradient(125deg,#c30925,#d91c3a);box-shadow:0 3px 9px #b50c2820}.primary:not(:disabled):hover,.cyan:not(:disabled):hover{background:linear-gradient(125deg,#ab0921,#c71130);box-shadow:0 5px 14px #b50c2833}.ghost{border-color:#e4ccd4;background:#fff;color:#a90b27}.ghost:not(:disabled):hover{background:#fff4f7;border-color:#dba5b5}.btn:not(:disabled):active{box-shadow:0 1px 3px #68203a18}.btn:disabled{box-shadow:none}
+.notice{background:#fff4f6;border-left-color:#cc1233}.risk{background:#fff3e1!important}tbody tr:nth-child(even){background:#fbf8fb}tbody tr:not(.risk):hover{background:#fff0f4}th{background:#b70e2a}.tablewrap{border-color:#ecdee6}
+.summary{background:linear-gradient(120deg,#a70828,#c50f32 55%,#c32358);box-shadow:0 7px 20px #a60e3320}.metric{background:#ffffff13;border-color:#ffffff42}.metric strong{letter-spacing:-.025em}.whole-card{background:linear-gradient(125deg,#fff7f9,#faf6fe);border-color:#ebdfe7}#scenario-details{border-color:#eadce4}#scenario-body tr.active-scenario{background:#fce5ec}
+@media(prefers-reduced-motion:reduce){.btn,.drop,.export-panel .switch-row input,.export-panel .switch-row input::before{transition:none}}
 </style>
 </head>
 <body>
 <main class="shell">
-  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.3.2</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
+  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.3.3</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Василий Утовка · Сделано для vseinstrumenti.ru</p></header>
   <section class="card" id="calculator">
     <div class="field"><label class="label" for="target">Маржинальность, до которой снизить цену (%)</label><input id="target" type="number" min="10" max="99.99" step="0.01" value="15"><div class="muted">Обычные товары — минимум 10%. ВМТ (GIGANT / INFORCE) — минимум 20%.</div></div>
     <div class="field"><span class="label">Загрузите Excel-файл (.xls, .xlsx)</span><div class="drop" id="drop"><input id="file" type="file" accept=".xls,.xlsx"><strong>Выберите файл или перетащите его сюда</strong><div class="muted">Поддерживается штатная выгрузка «Товарная часть заказа»</div><div class="filename" id="filename">Файл не выбран</div></div></div>
@@ -77,8 +89,8 @@ body::after{inset:0;background:repeating-linear-gradient(135deg,transparent 0 76
   </section>
   <section class="card" id="batch"><h2>Пакетная обработка заказов</h2><p class="muted">До 10 файлов, 5 МБ на файл, 20 МБ суммарно. Один заказ — один Excel. Расчёт последовательно, без автоматического массового скачивания.</p><div class="batch-controls"><div class="field"><label class="label" for="batch-target">Маржинальность пакета (%)</label><input id="batch-target" type="number" min="10" max="99.99" step="0.01" value="15"></div><div class="field"><label class="label" for="batch-files">Товарные части заказов</label><input id="batch-files" type="file" multiple accept=".xls,.xlsx"></div></div><div class="actions"><button id="batch-run" type="button" class="btn primary" disabled>Рассчитать пакет</button><button id="batch-clear" type="button" class="btn ghost">Очистить / остановить</button></div><p id="batch-status" role="status">Выберите файлы.</p><div id="batch-list"></div></section>
   <section class="card history-panel"><details id="history-details"><summary>Локальная история расчётов</summary><p class="muted">По умолчанию выключена. При включении сохраняются коды, цены, закупка, количество и данные, необходимые для повторного расчёта, только в IndexedDB этого браузера. Исходные файлы, названия товаров и клиентов не сохраняются. Включайте только если это разрешено правилами компании. Не более 20 записей, 7 дней и 2 МБ; очистка при открытии/использовании истории. При отключении записи удаляются. История не является резервной копией.</p><label><input type="checkbox" id="history-enabled"> Включить локальную историю</label><p id="history-status" role="status">История выключена.</p><p id="history-overview" class="notice" aria-live="polite"></p><div id="history-list"></div><button class="btn ghost" id="history-clear" type="button" disabled>Очистить историю</button></details></section>
-  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.3.2. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
+  <footer>Сделано для vseinstrumenti.ru · Разработчик: Василий Утовка · v0.3.3. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
 </main><div class="toast" id="toast"></div>
 <script src="vendor/xlsx-0.18.5.min.js"></script>
-<script type="module" src="src/app.js?v=0.3.2-price-basis"></script>
+<script type="module" src="src/app.js?v=0.3.3-price-basis"></script>
 </body></html>
