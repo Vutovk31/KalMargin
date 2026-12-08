@@ -30,7 +30,7 @@
 </head>
 <body>
 <main class="shell">
-  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.1.1</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: Бутовка 31 (Vutovk31) · Сделано для vseinstrumenty.ru</p></header>
+  <header class="hero"><h1>Калькулятор маржинальности <span class="version">версия 0.1.1</span></h1><p>Загрузите товарную часть заказа и снизьте цены до выбранной минимальной маржинальности.</p><p class="credit">Разработчик: UTOVKAU.TOVKA Vasily · Сделано для vseinstrumenti.ru</p></header>
   <section class="card">
     <div class="field"><label class="label" for="target">Маржинальность, до которой снизить цену (%)</label><input id="target" type="number" min="0" max="99.99" step="0.01" value="15"></div>
     <div class="field"><span class="label">Загрузите Excel-файл (.xls, .xlsx)</span><div class="drop" id="drop"><input id="file" type="file" accept=".xls,.xlsx"><strong>Выберите файл или перетащите его сюда</strong><div class="muted">Поддерживается штатная выгрузка «Товарная часть заказа»</div><div class="filename" id="filename">Файл не выбран</div></div></div>
@@ -48,7 +48,7 @@
     <div class="summary"><h3>Итоговые показатели заказа</h3><div class="metrics"><div class="metric"><small>Сумма заказа</small><strong id="sum">—</strong></div><div class="metric"><small>Себестоимость</small><strong id="cost">—</strong></div><div class="metric"><small>Прибыль</small><strong id="profit">—</strong></div><div class="metric"><small>Маржинальность</small><strong class="red" id="margin">—</strong></div></div></div>
     <div class="pills" id="pills"></div><div class="actions" style="margin-top:18px"><button class="btn ghost" id="csv" disabled>Скачать результат CSV</button></div>
   </section>
-  <footer>Сделано для vseinstrumenty.ru · Бутовка 31 (Vutovk31) · v0.1.1. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
+  <footer>Сделано для vseinstrumenti.ru · Разработчик: UTOVKAU.TOVKA Vasily · v0.1.1. Расчёты выполняются в браузере; файл не отправляется на сервер.</footer>
 </main><div class="toast" id="toast"></div>
 <script src="vendor/xlsx-0.18.5.min.js"></script>
 <script type="module" src="src/app.js"></script>
