@@ -1,9 +1,79 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.1.7';
-import { LIMITS, readWorkbook } from './import.js?v=0.1.7';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.1.7';
+import { calculate, exportableRows, targetValue, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.2.0';
+import { LIMITS, readWorkbook } from './import.js?v=0.2.0';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.2.0';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.2.0';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
+const TARGET_KEY = 'kalmargin.target.v1';
+const HISTORY_KEY = 'kalmargin.history-enabled.v1';
+let historyEpoch = 0;
+function historyEnabled() {
+  try { return $('history-enabled').checked && localStorage.getItem(HISTORY_KEY) === 'yes'; }
+  catch { return false; }
+}
+function rememberTarget() {
+  try { targetValue($('target').value); localStorage.setItem(TARGET_KEY, $('target').value); } catch { /* invalid value or unavailable storage */ }
+}
+function loadTarget() {
+  try { const saved = localStorage.getItem(TARGET_KEY); if (saved !== null) { targetValue(saved); $('target').value = saved; } } catch { /* use default */ }
+}
+function historyMessage(message) { $('history-status').textContent = message; }
+function historyFailed(error) { historyMessage('История недоступна: ' + (error?.message || 'ошибка локального хранилища') + '. Расчёт и Excel работают независимо.'); }
+function renderHistory(entries) {
+  empty('history-list');
+  for (const entry of entries) {
+    const item = document.createElement('div'); item.className = 'history-item';
+    const info = document.createElement('div');
+    const title = document.createElement('strong'); title.textContent = entry.order || 'Расчёт без номера заказа';
+    const desc = document.createElement('p'); desc.textContent = new Date(entry.created).toLocaleString('ru-RU') + ' · ' + entry.eligible + '/' + entry.count + ' поз. · цель ' + entry.target + '% · ' + money(entry.summary.sum) + ' · скидка ' + money(entry.summary.discount);
+    info.append(title, desc);
+    const actions = document.createElement('div'); actions.className = 'actions';
+    const restore = document.createElement('button'); restore.type = 'button'; restore.className = 'btn ghost'; restore.textContent = 'Восстановить';
+    restore.addEventListener('click', () => { try { if (!historyEnabled()) return; restoreCalculation(entry); } catch (e) { historyFailed(e); } });
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn ghost'; remove.textContent = 'Удалить';
+    remove.addEventListener('click', async () => { try { await removeHistory(entry.id); await refreshHistory(); } catch(e) { historyFailed(e); } });
+    actions.append(restore, remove); item.append(info, actions); $('history-list').append(item);
+  }
+  $('history-clear').disabled = !entries.length;
+  historyMessage(entries.length ? 'Локальных записей: ' + entries.length + ' из 20.' : 'Сохранённых расчётов нет.');
+}
+async function refreshHistory() {
+  const epoch = ++historyEpoch;
+  if (!historyEnabled()) { empty('history-list'); $('history-clear').disabled = true; historyMessage('История выключена.'); return; }
+  try { const entries = await listHistory(); if (epoch === historyEpoch && historyEnabled()) renderHistory(entries); }
+  catch(e) { if (epoch === historyEpoch) historyFailed(e); }
+}
+async function recordHistory(snapshot) {
+  if (!historyEnabled()) return;
+  try { const entry = makeEntry(snapshot); await saveHistory(entry, historyEnabled); await refreshHistory(); }
+  catch(e) { historyFailed(e); }
+}
+function restoreCalculation(entry) {
+  const restored = restoreEntry(entry);
+  choose(null); $('file').value = ''; $('search').value = ''; $('only-risk').checked = false;
+  $('target').value = restored.target; rememberTarget();
+  $('filename').textContent = 'История: ' + (entry.order || 'расчёт без номера');
+  state = restored; autoDownloaded = true;
+  render(); progress('Расчёт восстановлен из истории. Excel доступен для ручного скачивания.');
+  update();
+}
+async function setHistoryEnabled() {
+  const on = $('history-enabled').checked;
+  try {
+    localStorage.setItem(HISTORY_KEY, on ? 'yes' : 'no');
+    if (!on) { ++historyEpoch; empty('history-list'); $('history-clear').disabled = true; await clearHistory(); }
+    await refreshHistory();
+  } catch(e) { if (on) $('history-enabled').checked = false; historyFailed(e); }
+}
+function startHistory() {
+  try { $('history-enabled').checked = localStorage.getItem(HISTORY_KEY) === 'yes'; } catch { /* off */ }
+  if (historyEnabled()) void refreshHistory();
+  else {
+    // Clear residual records after an interrupted opt-out, without opening a database for first-time users.
+    try { if (localStorage.getItem(HISTORY_KEY) === 'no') void clearHistory().catch(historyFailed); } catch { /* unavailable */ }
+  }
+}
 function loadPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
@@ -91,7 +161,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.1.7', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.2.0', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -166,6 +236,7 @@ async function run() {
     render();
     progress('Расчёт завершён. Позиций: ' + state.out.length + (imported.compatibilityMode ? ' · режим совместимости.' : '.'));
     maybeAutoDownload();
+    void recordHistory(state);
   } catch (e) {
     if (id !== generation) return;
     state = { version: VERSION, rules: RULES, time: new Date().toISOString(), file: file.name, errors: [{ errorCode: e.code || 'IMPORT', reason: e.message }], out: [] };
@@ -203,6 +274,7 @@ function render() {
   const s = state.summary;
   $('sum').textContent = money(s.sum); $('cost').textContent = money(s.cost);
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
+  $('discount-total').textContent = money(discountAmount(s.before, s.sum));
   $('comparison').textContent = `До: сумма ${money(s.before)}, прибыль ${money(s.beforeProfit)}. После: сумма ${money(s.sum)}, прибыль ${money(s.profit)}. Исключаемая из базы маржи разница цен: ${money(s.priceOffsetTotal)}.`;
   empty('pills');
   for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Поправка цены: ' + money(s.priceOffsetTotal), 'База маржи: ' + state.out.filter(x => x.basisMode !== 'legacy').length + '/' + state.out.length + ' строк с данными', 'Лист: ' + state.sheet]) {
@@ -263,7 +335,7 @@ function save(data, type, name) {
 function action(fn) { return async () => { clearError(); try { await fn(); } catch (e) { error(e.message); } }; }
 $('file').addEventListener('change', e => choose(e.target.files[0]));
 $('calc').addEventListener('click', run);
-$('target').addEventListener('input', invalidate);
+$('target').addEventListener('input', () => { invalidate(); rememberTarget(); });
 $('sheet').addEventListener('change', invalidate);
 $('error-search').addEventListener('input', renderErrors);
 $('search').addEventListener('input', () => state && renderTable());
@@ -290,8 +362,15 @@ $('template').addEventListener('click', action(() => {
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([['Целевая маржинальность по умолчанию, %'], [15]]), 'Инструкция');
   window.XLSX.writeFile(wb, 'KalMargin_template.xlsx');
 }));
+$('history-enabled').addEventListener('change', () => { void setHistoryEnabled(); });
+$('history-clear').addEventListener('click', async () => {
+  if (!historyEnabled() || !window.confirm('Удалить всю локальную историю расчётов?')) return;
+  try { await clearHistory(); await refreshHistory(); } catch(e) { historyFailed(e); }
+});
+window.addEventListener('storage', e => { if (e.key === HISTORY_KEY || e.key === null) { try { $('history-enabled').checked = localStorage.getItem(HISTORY_KEY) === 'yes'; } catch { $('history-enabled').checked = false; } void refreshHistory(); } });
+window.addEventListener('focus', () => { if (historyEnabled()) void refreshHistory(); });
 $('reset').addEventListener('click', () => {
-  choose(null); $('target').value = DEFAULT_TARGET; $('file').value = ''; $('search').value = ''; $('error-search').value = '';
+  choose(null); $('target').value = DEFAULT_TARGET; rememberTarget(); $('file').value = ''; $('search').value = ''; $('error-search').value = '';
   $('only-risk').checked = false; $('commercial').checked = false; $('include-file').checked = false;
 });
 $('retry').addEventListener('click', () => {
@@ -303,4 +382,6 @@ for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) $('drop').add
   if (type === 'drop') choose(e.dataTransfer.files[0]);
 });
 loadPreferences();
+loadTarget();
 ready();
+startHistory();
