@@ -91,3 +91,15 @@ test('brand names survive workbook import; all export channels exclude below-flo
   for (const fn of [csv, clipboard, x => resultBook(XLSX, x)]) assert.throws(() => fn(empty), /Нет товаров/);
   assert.equal(empty.summary.sum, '0');
 });
+
+test('price-only exports contain SKU and integer price only; XLSX has a single sheet', () => {
+  const s = calculate([{ code: '00123', qty: 1, price: 12000, cost: 8000, brand: 'GIGANT' }], '15', { reserve: '0.5' });
+  const wb = XLSX.read(XLSX.write(resultBook(XLSX, s, true), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  assert.deepEqual(Array.from(wb.SheetNames), ['Результат']);
+  assert.equal(wb.Sheets['Результат']['!ref'], 'A1:B2');
+  assert.equal(wb.Sheets['Результат'].B2.v, 10064);
+  assert.equal(wb.Sheets['Результат'].B2.t, 'n');
+  assert.equal(wb.Sheets['Результат'].A2.v, '00123');
+  assert.equal(clipboard(s, true), 'Код товара\tЦена итог\n00123\t10064');
+  assert.ok(!csv(s, true).includes('Маржа'));
+});

@@ -78,3 +78,14 @@ test('brand floors, higher user targets, whole rubles and export eligibility', (
   const boundary = calculateRow({ ...row('100', '80.000001', '1'), brand: 'INFORCE' }, '15');
   assert.equal(boundary.belowTarget, true); // Do not use rounded display percentages.
 });
+
+test('margin reserve applies above ordinary and protected brand floors and keeps integer +1', () => {
+  const r = calculateRow({ ...row('10000', '8000', '1'), name: 'Gigant tool' }, '15', '0.5');
+  assert.equal(r.effectiveTarget, '20.5');
+  assert.equal(r.final, 10000); assert.equal(r.belowTarget, true);
+  const s = calculate([{ ...row('12000', '8000', '1'), name: 'Gigant tool' }, row('12000', '8000', '1')], '15', { reserve: '0.5' });
+  assert.equal(s.out[0].final, 10064); assert.equal(s.out[1].final, 9469);
+  assert.equal(s.out[0].baseTarget, '20'); assert.equal(s.out[1].effectiveTarget, '15.5');
+  assertExport(s); s.reserve = '0'; assert.throws(() => assertExport(s));
+  assert.throws(() => calculate([], '15', { reserve: '5.01' }));
+});

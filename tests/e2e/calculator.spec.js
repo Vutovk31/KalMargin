@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { XLSX } from '../../scripts/xlsx.js';
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = 'kalmargin.export-preferences.v1';
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ reserve: '0', priceOnly: false }));
+  });
+});
 async function upload(page, name = 'synthetic-order.xlsx') {
   await page.locator('#file').setInputFiles('fixtures/' + name);
   await page.locator('#calc').click();
@@ -232,4 +238,30 @@ test('persistent export preferences survive reload/reset; disabling approval res
   await expect(page.locator('#error')).toContainText('Ошибок: 2');
   await expect(page.locator('#download')).toBeDisabled();
   await expect(page.locator('#copy')).toBeDisabled();
+});
+
+test('reserve and two-column corporate import output persist and apply to VMT', async ({ page }) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара', 'Название товара'],
+    ['00123', 1, 12000, 8000, 'Gigant tool'], ['other', 1, 12000, 8000, 'Tool']
+  ]), 'Order');
+  await page.goto('/');
+  await page.locator('#reserve').fill('0.5');
+  await page.locator('#price-only').check();
+  await page.reload();
+  await expect(page.locator('#reserve')).toHaveValue('0.5');
+  await expect(page.locator('#price-only')).toBeChecked();
+  await page.locator('#file').setInputFiles({ name: 'reserve.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  const pending = page.waitForEvent('download');
+  await page.locator('#calc').click();
+  const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
+  expect(Array.from(output.SheetNames)).toEqual(['Результат']);
+  expect(output.Sheets['Результат']['!ref']).toBe('A1:B3');
+  expect(output.Sheets['Результат'].B2.v).toBe(10064);
+  expect(output.Sheets['Результат'].B3.v).toBe(9469);
+  await expect(page.locator('#tbody tr').first().locator('td').nth(5)).toHaveText('20.5%');
+  await page.locator('#reserve').fill('0');
+  await expect(page.locator('#results')).toBeHidden();
+  await expect(page.locator('#download')).toBeDisabled();
 });
