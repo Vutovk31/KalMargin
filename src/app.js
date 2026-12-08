@@ -121,7 +121,7 @@ function renderTable() {
     }
     $('tbody').append(tr);
   }
-  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; исключено ниже порога: ${state.out.filter(x => x.belowTarget).length}.`;
+  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; исключено по порогу или запасу: ${state.out.filter(x => x.belowTarget).length}.`;
 }
 function render() {
   const s = state.summary;
