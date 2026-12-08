@@ -1,4 +1,5 @@
-import { calculate, assertExport, effectiveTarget, exact, RULES, VERSION } from './core.js?v=0.3.5';
+import { extractOrderNumber } from './naming.js?v=0.3.6';
+import { calculate, assertExport, effectiveTarget, exact, RULES, VERSION } from './core.js?v=0.3.6';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
@@ -14,7 +15,7 @@ export function makeEntry(state, now = Date.now()) {
     if (effectiveTarget(row, '0') === 20000000n) input.brand = 'GIGANT';
     return input;
   });
-  const order = String(state.file || '').match(/\d{4}-\d{6}-\d{5}/)?.[0] || '';
+  const order = extractOrderNumber(state.file);
   const entry = { id: globalThis.crypto?.randomUUID?.() || String(now) + '-' + Math.random().toString(36).slice(2), created: now, version: VERSION, rules: RULES, order,
     target: state.target, records,
     summary: { sum: state.summary.sum, before: state.summary.before, margin: state.summary.margin, discount: exact(decimalSum(state.summary.before) - decimalSum(state.summary.sum), 12) },

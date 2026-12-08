@@ -76,3 +76,6 @@ Lightened base gradient and reduced opacity of five colored animated background 
 
 ## v0.3.5 — Section Navigation
 Three glass navigation buttons: single discount, mass discounts, local history. Desktop sticky sidebar and responsive horizontal mobile navigation. Only one view visible at a time, initial view single, switches do not reset state or trigger exports. History opens automatically; restoring a calculation returns to the single view. The aurora background, calculations, export contracts and commercial-data storage policy are unchanged. Added browser navigation regression and adjusted existing history/batch tests to navigate explicitly.
+
+## v0.3.6 — Order export names
+Excel and CSV outputs use KalMargin_<order number> based on a unique order number in the source filename (NNNN-NNNNNN-NNNNN). Full-order export adds _все_строки. No unique order number: KalMargin_Заявка_0001, etc. A local counter is stored without commercial data; if storage fails, a timestamp-based identifier is used. Naming applies to single, automatic, bottom, batch and history exports. Workbook content unchanged.

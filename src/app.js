@@ -1,9 +1,22 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.5';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.5';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.5';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.5';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.5';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.6';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.6';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.6';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.6';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.6';
+import { exportFilename } from './naming.js?v=0.3.6';
 const $ = id => document.getElementById(id);
+const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
+let exportSequence=0;
+function nextExportNumber(){
+  try{
+    const saved=Number(localStorage.getItem(EXPORT_SEQUENCE_KEY)||0);
+    if(!Number.isSafeInteger(saved)||saved<0||saved>=Number.MAX_SAFE_INTEGER-1)throw new Error('invalid counter');
+    exportSequence=Math.max(exportSequence,saved)+1;
+    localStorage.setItem(EXPORT_SEQUENCE_KEY,String(exportSequence));
+    return exportSequence;
+  }catch{ return String(Date.now())+String(++exportSequence).padStart(3,'0'); }
+}
+function outputName(snapshot,kind='standard'){return exportFilename(snapshot.file,{kind,nextNumber:nextExportNumber});}
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
 const TARGET_KEY = 'kalmargin.target.v1';
@@ -182,7 +195,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.5', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.6', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -359,8 +372,8 @@ function renderBatch(){
       download.addEventListener('click',()=>{
         try{
           if(review&&!check.checked) throw new Error('Подтвердите предупреждения.');
-          const name=item.name.replace(/\.(xlsx|xls)$/i,'').replace(/[^\p{L}\p{N}_.()-]+/gu,'_').slice(0,120);
-          window.XLSX.writeFile(resultBook(window.XLSX,item.state),'KalMargin_'+name+'.xlsx');
+          const book=resultBook(window.XLSX,item.state);
+          window.XLSX.writeFile(book,outputName(item.state));
         }catch(e){desc.textContent='Ошибка экспорта: '+e.message;}
       });
       if(review) actions.append(label);
@@ -436,7 +449,8 @@ function maybeAutoDownload() {
 }
 function downloadResult() {
   authorize();
-  window.XLSX.writeFile(resultBook(window.XLSX, state), 'KalMargin_result.xlsx');
+  const book=resultBook(window.XLSX,state);
+  window.XLSX.writeFile(book,outputName(state));
   $('export-note').textContent = 'Запрошено скачивание Excel: ' + state.out.filter(x => !x.belowTarget).length + ' позиций. Исключено: ' + state.out.filter(x => x.belowTarget).length + (requiresReview() && $('auto-approve').checked ? '. Предупреждения подтверждены автоматически' : '') + '. Если файл не появился, нажмите Excel.';
 }
 function save(data, type, name) {
@@ -464,7 +478,8 @@ $('download').addEventListener('click', action(downloadResult));
 $('download-bottom').addEventListener('click', action(() => { $('bottom-export-status').textContent=''; try { downloadResult(); $('bottom-export-status').textContent=$('export-note').textContent; } catch(e){ $('bottom-export-status').textContent='Не удалось скачать: '+e.message; throw e; } }));
 $('full-order').addEventListener('click', action(() => {
   authorize();
-  window.XLSX.writeFile(fullOrderBook(window.XLSX, state), 'KalMargin_full_order.xlsx');
+  const book=fullOrderBook(window.XLSX,state);
+  window.XLSX.writeFile(book,outputName(state,'full'));
   $('export-note').textContent = 'Запрошено скачивание всех ' + state.out.length + ' строк. Исключённые товары сохранены по исходной цене без изменения.';
 }));
 $('show-excluded').addEventListener('click', () => { if (state && !state.errors?.length) { $('search').value = ''; $('only-risk').checked = true; renderTable(); $('results').scrollIntoView({ block: 'start' }); } });
@@ -473,7 +488,7 @@ for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('chan
   savePreferences();
   if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); }
 });
-$('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', 'KalMargin_result.csv'); }));
+$('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', outputName(state,'csv')); }));
 async function copyResult(){ authorize(); await navigator.clipboard.writeText(clipboard(state)); $('export-note').textContent='Результат скопирован в буфер обмена.'; $('bottom-export-status').textContent=$('export-note').textContent; }
 $('copy').addEventListener('click',action(copyResult));
 $('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-status').textContent=''; try{await copyResult();}catch(e){$('bottom-export-status').textContent='Не удалось скопировать: '+e.message;throw e;} }));

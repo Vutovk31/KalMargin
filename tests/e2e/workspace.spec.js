@@ -59,3 +59,15 @@ test('navigation shows one view, preserves active calculation and supports narro
  await page.locator('#nav-single').click();await expect(page.locator('#target')).toHaveValue('16');await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#sum')).toHaveText(total);await expect(page.locator('#download')).toBeEnabled();
  await page.setViewportSize({width:375,height:812});await expect(page.locator('#nav-history')).toBeVisible();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();
 });
+
+test('named orders use their order number for all exports; anonymous exports increment',async({page})=>{
+ await page.goto('/');await page.locator('#auto-download').uncheck();
+ const buffer=await readFile('fixtures/synthetic-order.xlsx');
+ const upload=async(name)=>{await page.locator('#file').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();};
+ const name=async(id)=>{const pending=page.waitForEvent('download');await page.locator(id).click();return (await pending).suggestedFilename();};
+ await upload('Товарная_часть_заказа_2612-131601-22316 (1).xlsx');
+ expect(await name('#download')).toBe('KalMargin_2612-131601-22316.xlsx');expect(await name('#download-bottom')).toBe('KalMargin_2612-131601-22316.xlsx');expect(await name('#csv')).toBe('KalMargin_2612-131601-22316.csv');
+ await upload('unknown.xlsx');expect(await name('#download')).toBe('KalMargin_Заявка_0001.xlsx');expect(await name('#download-bottom')).toBe('KalMargin_Заявка_0002.xlsx');
+ await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles({name:'Товарная_часть_заказа_2612-103091-61507.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 1');
+ const pending=page.waitForEvent('download');await page.locator('#batch-list').getByRole('button',{name:'Excel',exact:true}).click();expect((await pending).suggestedFilename()).toBe('KalMargin_2612-103091-61507.xlsx');
+});
