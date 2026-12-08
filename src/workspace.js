@@ -1,4 +1,4 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.4';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.5';
 const S=1000000n;
 export const MIN_WORKSPACE_TARGET='10';
 // UI policy only; stable calculation primitives remain unchanged.

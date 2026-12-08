@@ -73,3 +73,6 @@ Visual-only update: warm yellow, coral, pink and violet aurora gradients, two sl
 
 ## v0.3.4 — Soft Aurora
 Lightened base gradient and reduced opacity of five colored animated background accents by approximately 47–49%. White cards, visual layout, animation timing, functional logic and export preserved; version/cache identifiers refreshed.
+
+## v0.3.5 — Section Navigation
+Three glass navigation buttons: single discount, mass discounts, local history. Desktop sticky sidebar and responsive horizontal mobile navigation. Only one view visible at a time, initial view single, switches do not reset state or trigger exports. History opens automatically; restoring a calculation returns to the single view. The aurora background, calculations, export contracts and commercial-data storage policy are unchanged. Added browser navigation regression and adjusted existing history/batch tests to navigate explicitly.

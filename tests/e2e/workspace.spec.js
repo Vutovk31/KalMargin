@@ -16,6 +16,7 @@ test('scenario preview leaves original export intact and apply is manual',async(
 });
 test('batch processes files separately, keeps good file when bad one fails',async({page})=>{
  await page.goto('/');
+ await page.locator('#nav-mass').click();
  await page.locator('#batch-files').setInputFiles(['fixtures/synthetic-order.xlsx','fixtures/synthetic-invalid.xlsx']);
  await page.locator('#batch-run').click();
  await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 2');
@@ -46,4 +47,15 @@ test('bottom Excel and clipboard mirror top exports and disable together',async(
  await page.locator('#copy').click();const top=await page.evaluate(()=>navigator.clipboard.readText());await page.locator('#copy-bottom').click();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(top);await expect(page.locator('#bottom-export-status')).toContainText('скопирован');
  await page.locator('#target').fill('9.99');await expect(page.locator('#download-bottom')).toBeDisabled();await expect(page.locator('#copy-bottom')).toBeDisabled();
+});
+
+test('navigation shows one view, preserves active calculation and supports narrow screens',async({page})=>{
+ await page.goto('/');await expect(page.locator('#nav-single')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#calculator')).toBeVisible();await expect(page.locator('#batch')).toBeHidden();await expect(page.locator('#view-history')).toBeHidden();
+ await page.locator('#auto-download').uncheck();await page.locator('#target').fill('16');await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ const total=await page.locator('#sum').textContent();
+ await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await expect(page.locator('#results')).toBeHidden();await expect(page.locator('#nav-mass')).toHaveAttribute('aria-pressed','true');
+ await page.locator('#nav-history').click();await expect(page.locator('#history-details')).toHaveJSProperty('open',true);await expect(page.locator('#batch')).toBeHidden();
+ await page.locator('#nav-single').click();await expect(page.locator('#target')).toHaveValue('16');await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#sum')).toHaveText(total);await expect(page.locator('#download')).toBeEnabled();
+ await page.setViewportSize({width:375,height:812});await expect(page.locator('#nav-history')).toBeVisible();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();
 });

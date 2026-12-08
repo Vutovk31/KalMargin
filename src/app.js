@@ -1,14 +1,28 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.4';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.4';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.4';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.4';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.4';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.5';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.5';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.5';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.5';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.5';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
 const TARGET_KEY = 'kalmargin.target.v1';
 const HISTORY_KEY = 'kalmargin.history-enabled.v1';
 let historyEpoch = 0, batchBusy = false, batchGeneration = 0, batchItems = [];
+const views=['single','mass','history'];
+let activeView='single';
+function showView(view){
+  if(!views.includes(view)||view===activeView)return;
+  for(const id of views){
+    const active=id===view, panel=$('view-'+id), button=$('nav-'+id);
+    panel.hidden=!active;panel.classList.toggle('view-enter',active);
+    button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));
+  }
+  activeView=view;
+  if(view==='history'){$('history-details').open=true;void refreshHistory();}
+  window.scrollTo({top:0,behavior:'instant'});
+}
+for(const id of views)$('nav-'+id).addEventListener('click',()=>showView(id));
 function historyEnabled() {
   try { return $('history-enabled').checked && localStorage.getItem(HISTORY_KEY) === 'yes'; }
   catch { return false; }
@@ -53,13 +67,14 @@ async function recordHistory(snapshot) {
   catch(e) { historyFailed(e); }
 }
 function restoreCalculation(entry) {
+  if(busy||batchBusy)throw new Error('Завершите текущую обработку перед восстановлением расчёта.');
   const restored = restoreEntry(entry);
   workspaceTarget(restored.target);
   choose(null); $('file').value = ''; $('search').value = ''; $('only-risk').checked = false;
   $('target').value = restored.target; rememberTarget();
   $('filename').textContent = 'История: ' + (entry.order || 'расчёт без номера');
   state = restored; autoDownloaded = true;
-  render(); progress('Расчёт восстановлен из истории. Excel доступен для ручного скачивания.');
+  render(); showView('single'); progress('Расчёт восстановлен из истории. Excel доступен для ручного скачивания.');
   update();
 }
 async function setHistoryEnabled() {
@@ -167,7 +182,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.4', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.5', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
