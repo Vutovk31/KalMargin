@@ -39,7 +39,7 @@ test('classic design and ten percent lower bound in calculator and scenarios',as
 test('bottom Excel and clipboard mirror top exports and disable together',async({page,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/');await page.locator('#auto-download').uncheck();
- expect(await page.evaluate(()=>getComputedStyle(document.body,'::before').animationName)).toBe('none');
+ expect(await page.evaluate(()=>window.getComputedStyle(document.body,'::before').animationName)).toBe('none');
  await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  const read=async(id)=>{const p=page.waitForEvent('download');await page.locator(id).click();return readFile(await(await p).path());};
  expect((await read('#download-bottom')).equals(await read('#download'))).toBe(true);
