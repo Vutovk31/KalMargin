@@ -1,16 +1,17 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.1';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.2';
 const S=1000000n;
-export const MIN_WORKSPACE_TARGET='5';
+export const MIN_WORKSPACE_TARGET='10';
 // UI policy only; stable calculation primitives remain unchanged.
 export function workspaceTarget(value){
   const t=targetValue(value);
-  if(t<5000000n)throw new Error('Минимальная целевая маржинальность — 5%. Для ВМТ — не ниже 20%.');
+  if(t<targetValue(MIN_WORKSPACE_TARGET))throw new Error('Минимальная целевая маржинальность — 10%. Для ВМТ — не ниже 20%.');
   return t;
 }
 export function scenarioPresets(target){
   const t=workspaceTarget(target), step=5000000n, max=99990000n;
-  const values=[t-2n*step,t-step,t,t+step,t+2n*step].filter(x=>x>=5000000n&&x<=max);
-  if(!values.includes(5000000n)&&t<10000000n)values.unshift(5000000n);
+  const min=targetValue(MIN_WORKSPACE_TARGET);
+  const values=[t-2n*step,t-step,t,t+step,t+2n*step].filter(x=>x>=min&&x<=max);
+  if(!values.includes(min)&&t<min+step)values.unshift(min);
   return [...new Set(values)].map(v=>exact(v));
 }
 export function orderMetrics(state) {

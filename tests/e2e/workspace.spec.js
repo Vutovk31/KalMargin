@@ -8,7 +8,7 @@ test('scenario preview leaves original export intact and apply is manual',async(
  const read=async()=>{const p=page.waitForEvent('download');await page.locator('#download').click();return readFile(await(await p).path());};
  const before=await read();
  await page.locator('#scenario-details summary').click();await page.locator('#scenario-run').click();
- await expect(page.locator('#scenario-body tr')).toHaveCount(5);expect((await read()).equals(before)).toBe(true);
+ await expect(page.locator('#scenario-body tr')).toHaveCount(4);expect((await read()).equals(before)).toBe(true);
  await page.locator('#scenario-targets').fill('15 16 17 20');await page.locator('#scenario-run').click();
  await page.locator('#scenario-body tr').nth(1).getByRole('button',{name:'Применить'}).click();
  await expect(page.locator('#target')).toHaveValue('16');
@@ -26,12 +26,24 @@ test('batch processes files separately, keeps good file when bad one fails',asyn
  await page.locator('#batch-clear').click();await expect(page.locator('#batch-list .history-item')).toHaveCount(0);
 });
 
-test('classic design and five percent lower bound in calculator and scenarios',async({page})=>{
+test('classic design and ten percent lower bound in calculator and scenarios',async({page})=>{
  await page.goto('/');await expect(page.locator('header h1')).toContainText('Калькулятор маржинальности');
- await expect(page.locator('#target')).toHaveAttribute('min','5');
+ await expect(page.locator('#target')).toHaveAttribute('min','10');
  await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');
- await page.locator('#target').fill('4.99');await page.locator('#calc').click();await expect(page.locator('#error')).toContainText('5%');await expect(page.locator('#download')).toBeDisabled();
- await page.locator('#target').fill('5');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await page.locator('#target').fill('9.99');await page.locator('#calc').click();await expect(page.locator('#error')).toContainText('10%');await expect(page.locator('#download')).toBeDisabled();
+ await page.locator('#target').fill('10');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  await page.locator('#scenario-details summary').click();await page.locator('#scenario-presets').click();await expect(page.locator('#scenario-body tr')).toHaveCount(3);
- await page.locator('#scenario-targets').fill('4.99 10');await page.locator('#scenario-run').click();await expect(page.locator('#scenario-status')).toContainText('5%');
+ await page.locator('#scenario-targets').fill('9.99 15');await page.locator('#scenario-run').click();await expect(page.locator('#scenario-status')).toContainText('10%');
+});
+
+test('bottom Excel and clipboard mirror top exports and disable together',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/');await page.locator('#auto-download').uncheck();
+ expect(await page.evaluate(()=>getComputedStyle(document.body,'::before').animationName)).toBe('none');
+ await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ const read=async(id)=>{const p=page.waitForEvent('download');await page.locator(id).click();return readFile(await(await p).path());};
+ expect((await read('#download-bottom')).equals(await read('#download'))).toBe(true);
+ await page.locator('#copy').click();const top=await page.evaluate(()=>navigator.clipboard.readText());await page.locator('#copy-bottom').click();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(top);await expect(page.locator('#bottom-export-status')).toContainText('скопирован');
+ await page.locator('#target').fill('9.99');await expect(page.locator('#download-bottom')).toBeDisabled();await expect(page.locator('#copy-bottom')).toBeDisabled();
 });

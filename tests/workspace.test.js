@@ -21,13 +21,13 @@ test('history overview is explicitly calculation-based, repeats not deduplicated
  const r=historyOverview([e,e]);assert.equal(r.calculations,2);assert.equal(r.identifiedOrders,1);assert.equal(r.discount,'40.02');assert.equal(r.eligible,4);
 });
 
-test('workspace minimum 5 percent and five-point presets',()=>{
- assert.throws(()=>workspaceTarget('4.99'),/5%/);
- assert.equal(workspaceTarget('5'),5000000n);
- assert.deepEqual(scenarioPresets('15'),['5','10','15','20','25']);
- assert.deepEqual(scenarioPresets('5'),['5','10','15']);
- const state=calculate([{code:'a',qty:1,price:100,cost:50},{code:'b',qty:1,price:100,cost:50,brand:'INFORCE'}],'5');
- assert.equal(state.out[0].effectiveTarget,'5');assert.equal(state.out[1].effectiveTarget,'20');
- assert.throws(()=>compareScenarios(state,['4.99','10']),/5%/);
- assert.throws(()=>batchState({records:[{code:'a',qty:1,price:100,cost:50}]},'4.99','bad'),/5%/);
+test('workspace minimum 10 percent and five-point presets',()=>{
+ assert.throws(()=>workspaceTarget('9.99'),/10%/);
+ assert.equal(workspaceTarget('10'),10000000n);
+ assert.deepEqual(scenarioPresets('15'),['10','15','20','25']);
+ assert.deepEqual(scenarioPresets('10'),['10','15','20']);
+ const state=calculate([{code:'a',qty:1,price:100,cost:50},{code:'b',qty:1,price:100,cost:50,brand:'INFORCE'}],'10');
+ assert.equal(state.out[0].effectiveTarget,'10');assert.equal(state.out[1].effectiveTarget,'20');
+ assert.throws(()=>compareScenarios(state,['9.99','10']),/10%/);
+ assert.throws(()=>batchState({records:[{code:'a',qty:1,price:100,cost:50}]},'9.99','bad'),/10%/);
 });

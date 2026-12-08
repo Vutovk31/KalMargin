@@ -1,8 +1,8 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.1';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.1';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.1';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.1';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.1';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.2';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.2';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.2';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.2';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.2';
 const $ = id => document.getElementById(id);
 let selected = null, state = null, worker = null, generation = 0, pendingReject = null, busy = false, autoDownloaded = false;
 const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
@@ -108,10 +108,10 @@ function invalidate() {
   busy = false;
   worker?.terminate(); worker = null;
   pendingReject?.(new Error('Операция отменена')); pendingReject = null;
-  state = null; $('results').classList.add('hidden'); $('row-errors').classList.add('hidden'); $('accept-risk').checked = false;
+  state = null; $('bottom-export-status').textContent=''; $('results').classList.add('hidden'); $('row-errors').classList.add('hidden'); $('accept-risk').checked = false;
   $('calc').textContent = 'Рассчитать маржинальность';
   $('risk-control').classList.add('hidden');
-  for (const id of ['download', 'csv', 'copy']) $(id).disabled = true;
+  for (const id of ['download', 'csv', 'copy', 'download-bottom', 'copy-bottom']) $(id).disabled = true;
   $('export-note').textContent = 'Загрузите файл и выполните расчёт.';
   $('export-note').classList.remove('no-export'); $('show-excluded').classList.add('hidden'); $('full-order').classList.add('hidden'); $('full-order-note').classList.add('hidden');
   progress(selected ? 'Файл готов к расчёту.' : 'Выберите Excel-файл.');
@@ -167,7 +167,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.1', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.2', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -294,7 +294,7 @@ function render() {
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
-  empty('scenario-body'); $('scenario-targets').value=scenarioPresets(state.target).join(' '); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
+  $('bottom-export-status').textContent=''; empty('scenario-body'); $('scenario-targets').value=scenarioPresets(state.target).join(' '); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
 }
 function runScenarios() {
   empty('scenario-body');
@@ -398,7 +398,7 @@ function canExport() {
 function syncExport() {
   $('risk-control').classList.toggle('hidden', !requiresReview() || $('auto-approve').checked);
   const eligible = state?.out.filter(x => !x.belowTarget).length || 0;
-  for (const id of ['download', 'csv', 'copy']) $(id).disabled = !canExport();
+  for (const id of ['download', 'csv', 'copy', 'download-bottom', 'copy-bottom']) $(id).disabled = !canExport();
   $('show-excluded').classList.toggle('hidden', !state?.out.some(x => x.belowTarget));
   const partial = !!state?.out.some(x => !x.belowTarget) && !!state?.out.some(x => x.belowTarget);
   $('full-order').classList.toggle('hidden', !partial);
@@ -446,6 +446,7 @@ $('error-search').addEventListener('input', renderErrors);
 $('search').addEventListener('input', () => state && renderTable());
 $('only-risk').addEventListener('change', () => state && renderTable());
 $('download').addEventListener('click', action(downloadResult));
+$('download-bottom').addEventListener('click', action(() => { $('bottom-export-status').textContent=''; try { downloadResult(); $('bottom-export-status').textContent=$('export-note').textContent; } catch(e){ $('bottom-export-status').textContent='Не удалось скачать: '+e.message; throw e; } }));
 $('full-order').addEventListener('click', action(() => {
   authorize();
   window.XLSX.writeFile(fullOrderBook(window.XLSX, state), 'KalMargin_full_order.xlsx');
@@ -458,7 +459,9 @@ for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('chan
   if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); }
 });
 $('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', 'KalMargin_result.csv'); }));
-$('copy').addEventListener('click', action(async () => { authorize(); await navigator.clipboard.writeText(clipboard(state)); $('export-note').textContent = 'Результат скопирован в буфер обмена.'; }));
+async function copyResult(){ authorize(); await navigator.clipboard.writeText(clipboard(state)); $('export-note').textContent='Результат скопирован в буфер обмена.'; $('bottom-export-status').textContent=$('export-note').textContent; }
+$('copy').addEventListener('click',action(copyResult));
+$('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-status').textContent=''; try{await copyResult();}catch(e){$('bottom-export-status').textContent='Не удалось скопировать: '+e.message;throw e;} }));
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));
 $('template').addEventListener('click', action(() => {
   const wb = window.XLSX.utils.book_new();
