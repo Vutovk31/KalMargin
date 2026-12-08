@@ -1,5 +1,5 @@
-export const VERSION = '1.0.0';
-export const RULES = 'whole-ruble-brand-floor-v2';
+export const VERSION = '0.1.1';
+export const RULES = 'whole-ruble-brand-floor-plus-one-v3';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -57,15 +57,17 @@ export function calculateRow(input, target) {
   const denominator = 100n * SCALE - t;
   const numerator = cost * 100n;
   const required = (numerator + denominator - 1n) / denominator;
-  const minimum = required < 1n ? 1n : required;
+  const minimum = (required < 1n ? 1n : required) + 1n; // Mandatory additional ruble after rounding up.
   const final = Number(minimum > cap ? cap : minimum);
   if (!validPrice(final)) fail('PRICE', 'Недопустимая итоговая цена');
-  const belowTarget = BigInt(final) * denominator < numerator;
+  const marginTooLow = BigInt(final) * denominator < numerator;
+  const bufferMissing = BigInt(final) < minimum;
+  const belowTarget = marginTooLow || bufferMissing;
   return { ...input, code: String(input.code), price: exact(price), cost: exact(cost), qty: exact(qty), final,
     currentMargin: Number((price - cost)) / Number(price) * 100,
     finalMargin: Number(BigInt(final) * SCALE - cost) / (final * Number(SCALE)) * 100,
     effectiveTarget: exact(t), changed: BigInt(final) * SCALE !== price, belowTarget,
-    reason: belowTarget ? `Исключён из экспорта: маржа ниже ${exact(t)}%, повышение цены запрещено` : `OK · порог ${exact(t)}%` };
+    reason: marginTooLow ? `Исключён: маржа ниже ${exact(t)}%, повышение цены запрещено` : bufferMissing ? 'Исключён: нет запаса +1 ₽ без повышения исходной цены' : `OK · порог ${exact(t)}% · +1 ₽` };
 }
 export function calculate(records, target, metadata = {}) {
   targetValue(target);
