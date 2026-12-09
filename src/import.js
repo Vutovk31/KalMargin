@@ -1,4 +1,4 @@
-import { ValidationError } from './core.js?v=0.3.12';
+import { ValidationError, decimal, exact } from './core.js?v=0.3.13';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -69,4 +69,25 @@ export function readWorkbook(XLSX, buffer, selectedSheet) {
     records.push(record);
   }
   return { records, errors, warnings, sheet: name, sheets: names };
+}
+
+// The corporate order workbook stores all monetary inputs in kopecks.
+// Convert exactly once at the raw import boundary; quantity, margin and discount % are unchanged.
+export function normalizeOrderMoney(imported){
+  if(!imported.records)return imported;
+  if(imported.moneyUnit==='rub')throw new ValidationError('MONEY_UNIT','Повторное преобразование денежных колонок запрещено');
+  const errors=[...(imported.errors||[])],records=[];
+  for(const record of imported.records){
+    const row={...record};
+    try{
+      for(const key of ['price','cost','originalPrice','discountRub']){
+        if(row[key]===undefined||row[key]===null||String(row[key]).trim()==='')continue;
+        const raw=decimal(row[key]);
+        if(raw%100n!==0n)throw new ValidationError('PRECISION','После перевода копеек в рубли допускается не более 6 знаков');
+        row[key]=exact(raw/100n);
+      }
+      records.push(row);
+    }catch(e){errors.push({sourceRow:record.sourceRow,code:record.code,input:{price:record.price,cost:record.cost,qty:record.qty},errorCode:e.code||'MONEY_UNIT',reason:e.message});}
+  }
+  return {...imported,records,errors,moneyUnit:'rub'};
 }
