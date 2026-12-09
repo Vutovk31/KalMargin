@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data: 'sha256-m/IyKgYW5B+V/OYpI03fjuzRuiBXMoPkMhZf0k8N2eU='; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data: 'sha256-xTZIvPUNrecbinIt0IeYkg7f6kZKAJocl0eKij28upw='; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Онлайн-калькулятор снижения цены до выбранной маржинальности">
   <title>Калькулятор маржинальности · версия 0.3.12</title>
@@ -658,7 +658,7 @@ function historyOverview(entries){
 return {MIN_WORKSPACE_TARGET,workspaceTarget,scenarioPresets,orderMetrics,compareScenarios,batchState,needsReview,historyOverview};
 })();
 M["app"]=(()=>{
-const { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES }=M["core"];
+const { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES, decimal, exact }=M["core"];
 const { LIMITS, readWorkbook }=M["import"];
 const { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics }=M["export"];
 const { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount }=M["history"];
