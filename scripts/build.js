@@ -1,5 +1,6 @@
 import { cpSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { writeStandalone } from './standalone.js';
 const expected = readFileSync('vendor/SHA256SUMS', 'utf8').trim().split(/\s+/)[0];
 const actual = createHash('sha256').update(readFileSync('vendor/xlsx-0.18.5.min.js')).digest('hex');
 if (expected !== actual) throw new Error('Vendor integrity check failed');
@@ -7,5 +8,5 @@ const html = readFileSync('index.html', 'utf8');
 if (/https?:\/\//.test(html)) throw new Error('Unexpected external HTML dependency');
 rmSync('dist', { recursive: true, force: true }); mkdirSync('dist');
 for (const file of ['index.html', 'src', 'vendor']) cpSync(file, 'dist/' + file, { recursive: true });
-cpSync('KalMargin.html','dist/KalMargin.html');
+writeStandalone(html,readFileSync('vendor/xlsx-0.18.5.min.js','utf8'));
 console.log('Static build complete; local dependency SHA-256 verified.');

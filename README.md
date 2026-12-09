@@ -92,3 +92,5 @@ Online download: a dedicated Local version block beneath the sidebar navigation 
 
 ## v0.3.9 — Offline boot recovery and batch export controls
 Batch independent export switches, all-order download and grouped clipboard; per-order export format unchanged. Shortened filename with missing reported margin calculates with an explicitly assumed basis; standard exports still reject inconsistent price basis. Manual confirmation for the assumed basis is required even if ordinary warning auto-approval is enabled. No corporate margin guarantee without source margin. Rule-version change requires old history reimport.
+
+Standalone is generated from the current modules on every `npm run build` (dist/KalMargin.html). The XLSX library is a base64 data script, not raw HTML script text; worker payload encoded, Blob created lazily. Both hosted and file:// offline browser regression are mandatory. Download via the sidebar link.
