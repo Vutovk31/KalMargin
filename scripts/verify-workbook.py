@@ -21,20 +21,20 @@ for sheet in source:
             for row in sheet.iter_rows(min_row=cells[0].row + 1, values_only=True):
                 if not row[columns['Код товара']]:
                     continue
-                price = Decimal(str(row[columns['Цена со скидкой']]))
-                cost = Decimal(str(row[columns['Закупочная цена товара']]))
+                price = Decimal(str(row[columns['Цена со скидкой']]))/100
+                cost = Decimal(str(row[columns['Закупочная цена товара']]))/100
                 qty = Decimal(str(row[columns['Кол-во']]))
                 cap = int(price.to_integral_value(rounding=ROUND_FLOOR))
                 assert cap >= 1, 'Source needs an impossible positive whole-ruble price'
                 brand_text = ' '.join(str(row[values.index(name)]) for name in ['Название товара', 'Бренд'] if name in values)
                 explicit = str(row[values.index('Бренд')]) if 'Бренд' in values else ''
                 explicit = re.sub(r'[\s.\-]+', '', explicit.upper())
-                protected = str(row[columns['Код товара']]) == '33174768' or re.search(r'(?<![^\W_])(?:GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?![^\W_])', brand_text, re.I) or explicit in ('ВСЕИНСТРУМЕНТЫРУ','ВСЕИНСТРУМЕНТЫ','VSEINSTRUMENTIRU','VSEINSTRUMENTI')
+                protected = str(row[columns['Код товара']]) in ('33174768','19604898','19603848') or re.search(r'(?<![^\W_])(?:GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?![^\W_])', brand_text, re.I) or explicit in ('ВСЕИНСТРУМЕНТЫРУ','ВСЕИНСТРУМЕНТЫ','VSEINSTRUMENTIRU','VSEINSTRUMENTI')
                 floor = max(target, Decimal(20)) if protected else target
                 offset = Decimal(0)
                 if 'Цена без скидки' in values and row[values.index('Цена без скидки')] not in (None, ''):
-                    original = Decimal(str(row[values.index('Цена без скидки')]))
-                    discount = Decimal(str(row[values.index('Скидка руб')])) if 'Скидка руб' in values and row[values.index('Скидка руб')] not in (None, '') else Decimal(0)
+                    original = Decimal(str(row[values.index('Цена без скидки')]))/100
+                    discount = Decimal(str(row[values.index('Скидка руб')]))/100 if 'Скидка руб' in values and row[values.index('Скидка руб')] not in (None, '') else Decimal(0)
                     net = original - discount
                     if not (net > 0 and net <= price):
                     assert 'Маржа товара' in values and row[values.index('Маржа товара')] not in (None, ''), 'Missing reported margin'
@@ -43,7 +43,7 @@ for sheet in source:
                     confirmed = [n for n in candidates if 0<n<=price and abs((1-cost/n)*100-reported)<=Decimal('0.01') and n*1000000==(n*1000000).to_integral_value()]
                     assert len(confirmed)==1, 'Ambiguous shortened price basis'
                     net = confirmed[0]
-                assert net > 0 and net <= price
+                    assert net > 0 and net <= price
                     if 'Маржа товара' in values and row[values.index('Маржа товара')] not in (None, ''):
                         reported = Decimal(str(row[values.index('Маржа товара')]))
                         assert abs((1-cost/net)*100-reported) <= Decimal('0.01')
