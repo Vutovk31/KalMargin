@@ -1,5 +1,5 @@
-export const VERSION = '0.3.13';
-export const RULES = 'whole-ruble-price-offset-brand-floor-v11-fixed-kopecks';
+export const VERSION = '0.3.14';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v12-rub-input';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
