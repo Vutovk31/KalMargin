@@ -119,3 +119,10 @@ test('shortened price basis uses independently verified margin, not silent fallb
  assert.throws(()=>calculateRow({code:'s',qty:2,price:150,cost:90,originalPrice:200,discountRub:0},'15'),/исходная маржа/);
  assert.throws(()=>calculateRow({code:'s',qty:2,price:150,cost:90,originalPrice:200,discountRub:0,sourceMargin:12},'15'),/однозначно/);
 });
+
+test('shortened no-margin source is calculated with explicit assumption warning',()=>{
+ const input={code:'k',qty:1,price:150,cost:90,originalPrice:200,discountRub:0,brand:'KENDO'};
+ const s=calculate([input],'15',{file:'Сокращенная_товарная_часть_заказа_2612-150681-59250.xls'});
+ assert.equal(s.errors.length,0);assert.equal(s.out[0].final,113);assert.equal(s.out[0].effectiveTarget,'20');assert.equal(s.out[0].basisMode,'assumed-short');assert.equal(s.warnings[0].kind,'ASSUMED_SHORT');assertExport(s);
+ assert.equal(calculate([input],'15',{file:'ordinary.xls'}).errors.length,1);
+});

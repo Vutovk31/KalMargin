@@ -1,9 +1,9 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.8';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.8';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.8';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.8';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.8';
-import { exportFilename } from './naming.js?v=0.3.8';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.9';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.9';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.9';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.9';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.9';
+import { exportFilename } from './naming.js?v=0.3.9';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -111,15 +111,18 @@ function loadPreferences() {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
     if (typeof saved?.autoDownload === 'boolean') $('auto-download').checked = saved.autoDownload;
     if (typeof saved?.autoApprove === 'boolean') $('auto-approve').checked = saved.autoApprove;
+    if(typeof saved?.batchAutoDownload==='boolean')$('batch-auto-download').checked=saved.batchAutoDownload;
+    if(typeof saved?.batchAutoApprove==='boolean')$('batch-auto-approve').checked=saved.batchAutoApprove;
   } catch { $('settings-hint').textContent = 'Локальные настройки недоступны. Переключатели действуют до обновления страницы.'; }
 }
 function savePreferences() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ autoDownload: $('auto-download').checked, autoApprove: $('auto-approve').checked }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ autoDownload: $('auto-download').checked, autoApprove: $('auto-approve').checked, batchAutoDownload:$('batch-auto-download').checked,batchAutoApprove:$('batch-auto-approve').checked }));
     $('settings-hint').textContent = 'Настройки сохранены в этом браузере. Ошибки по-прежнему блокируют экспорт.';
   } catch { $('settings-hint').textContent = 'Не удалось сохранить настройки. Переключатели действуют до обновления страницы.'; }
 }
-const approved = () => $('auto-approve').checked || $('accept-risk').checked;
+const assumedBasis=s=>(s?.warnings||[]).some(w=>w.kind==='ASSUMED_SHORT');
+const approved = () => $('accept-risk').checked || ($('auto-approve').checked&&!assumedBasis(state));
 const pct = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 }).format(v) + '%';
 // Exact totals are strings; avoid rounding away fractional quantities or purchase costs.
 const money = value => String(value).replace('.', ',') + ' ₽';
@@ -195,7 +198,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.8', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.9', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -319,7 +322,7 @@ function render() {
   }
   const risky = state.out.filter(x => x.belowTarget).length;
   const warnings = state.warnings || [];
-  $('warnings').textContent = `Исключено по порогу: ${risky}. Эти позиции не попадут в экспорт. GIGANT и INFORCE: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `Строка ${x.sourceRow}: ${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
+  $('warnings').textContent = `Исключено по порогу: ${risky}. Эти позиции не попадут в экспорт. Защищённые бренды: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `${x.sourceRow?'Строка '+x.sourceRow+': ':''}${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
@@ -360,6 +363,30 @@ function batchNode(tag,text,cls){const el=document.createElement(tag);if(text!==
 function batchButton(text,fn,cls='btn ghost'){const el=batchNode('button',text,cls);el.type='button';el.addEventListener('click',fn);return el;}
 function batchTable(headers){const wrap=batchNode('div',undefined,'tablewrap');const table=batchNode('table'),head=batchNode('thead'),tr=batchNode('tr'),body=batchNode('tbody');for(const h of headers)tr.append(batchNode('th',h));head.append(tr);table.append(head,body);wrap.append(table);return {wrap,body};}
 function batchRow(body,values,risk=false){const tr=batchNode('tr');if(risk)tr.className='risk';for(const v of values)tr.append(batchNode('td',v));body.append(tr);return tr;}
+function batchAllowed(item){return !!item.state&&!item.state.errors?.length&&item.state.out.some(r=>!r.belowTarget)&&(!needsReview(item.state)||item.approved===true||(assumedBasis(item.state)?$('batch-short-approve').checked:$('batch-auto-approve').checked));}
+function batchGlobalSync(){
+ const ready=batchItems.filter(batchAllowed);
+ $('batch-download').disabled=batchBusy||!ready.length;$('batch-copy').disabled=batchBusy||!ready.length;
+ $('batch-short-control').classList.toggle('hidden',!batchItems.some(i=>assumedBasis(i.state)));
+}
+function batchDownload(item){
+ if(!batchAllowed(item))throw new Error('Нет разрешённых строк или не подтверждены предупреждения');
+ window.XLSX.writeFile(resultBook(window.XLSX,item.state),outputName(item.state));
+ item.downloaded=true;
+}
+function batchExportAll(automatic=false){
+ let sent=0,failed=0;
+ for(const item of batchItems.filter(batchAllowed)){
+  if(automatic&&item.downloaded)continue;
+  try{batchDownload(item);sent++;}catch(e){failed++;item.exportError=e.message;}
+ }
+ if(sent||failed)$('batch-export-status').textContent='Запрошено скачивание: '+sent+' Excel. '+(failed?'Ошибок: '+failed+'. ':'')+'Неподтверждённые/ошибочные заказы не выгружены. При блокировке браузером скачайте каждый файл отдельно.';
+}
+async function writeClipboard(text){
+ if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);return;}catch{/* local browser fallback */}}
+ const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
+ try{if(!document.execCommand('copy'))throw new Error('Браузер запретил копирование. Используйте Excel.');}finally{area.remove();}
+}
 function batchDetails(item){
  const details=batchNode('details',undefined,'batch-result');details.open=item.open!==false;details.addEventListener('toggle',()=>{item.open=details.open;});
  const title=batchNode('summary',item.name+' · '+item.status);details.append(title);
@@ -372,18 +399,18 @@ function batchDetails(item){
  const count=batchNode('p');const table=batchTable(['Код товара','Цена до','Поправка цены, ₽','Цена итог / требуемая','Маржа до (%)','Маржа итог (%)','Порог маржи','Статус']);
  function rows(){table.body.replaceChildren();const filtered=s.out.filter(x=>x.code.toLowerCase().includes(search.value.toLowerCase())&&(!risk.checked||x.belowTarget));for(const x of filtered.slice(0,500))batchRow(table.body,rowValues(x),x.belowTarget);count.textContent='Найдено '+filtered.length+'; показано '+Math.min(500,filtered.length)+'. В экспорт: '+m.eligible+'.';}
  search.addEventListener('input',rows);risk.addEventListener('change',rows);rows();
- const actions=batchNode('div',undefined,'actions bottom-export'),status=batchNode('p','', 'muted'),review=needsReview(s),check=batchNode('input');check.type='checkbox';check.checked=item.approved??$('auto-approve').checked;
- const approval=batchNode('label',' Подтвердить предупреждения');approval.prepend(check);
- const perform=fn=>()=>{try{if(review&&!check.checked)throw new Error('Подтвердите предупреждения');fn();}catch(e){status.textContent=e.message;}};
- const download=batchButton('Excel',perform(()=>{window.XLSX.writeFile(resultBook(window.XLSX,s),outputName(s));status.textContent='Запрошено скачивание Excel.';}),'btn cyan');
- const copy=batchButton('Копировать в буфер',perform(()=>{void navigator.clipboard.writeText(clipboard(s)).then(()=>{status.textContent='Результат скопирован.';}).catch(e=>{status.textContent=e.message;});}));
+ const actions=batchNode('div',undefined,'actions bottom-export'),status=batchNode('p','', 'muted'),review=needsReview(s),check=batchNode('input');check.type='checkbox';check.checked=item.approved===true;
+ const approval=batchNode('label',assumedBasis(s)?' Подтверждаю допущение базы цены (маржа не проверена)':' Подтвердить предупреждения');approval.prepend(check);
+ const perform=fn=>()=>{try{if(!batchAllowed(item))throw new Error('Подтвердите предупреждения или проверьте наличие строк');fn();}catch(e){status.textContent=e.message;}};
+ const download=batchButton('Excel',perform(()=>{batchDownload(item);status.textContent='Запрошено скачивание Excel.';}),'btn cyan');
+ const copy=batchButton('Копировать в буфер',perform(()=>{void writeClipboard(clipboard(s)).then(()=>{status.textContent='Результат скопирован.';}).catch(e=>{status.textContent=e.message;});}));
  const csvButton=batchButton('Скачать CSV',perform(()=>save(csv(s),'text/csv;charset=utf-8',outputName(s,'csv'))));
  const full=batchButton('Все строки',perform(()=>window.XLSX.writeFile(fullOrderBook(window.XLSX,s),outputName(s,'full'))));
  let allowFull=false;if(m.excluded){try{fullOrderData(s);allowFull=true;}catch(e){full.title=e.message;}}
- function sync(){item.approved=check.checked;const blocked=review&&!check.checked;for(const button of [download,copy,csvButton])button.disabled=!m.eligible||blocked;full.disabled=!allowFull||blocked;}
- check.addEventListener('change',sync);sync();if(review)actions.append(approval);actions.append(download,copy,csvButton);if(m.excluded)actions.append(full);
+ function sync(){item.approved=check.checked;const blocked=!batchAllowed(item);for(const button of [download,copy,csvButton])button.disabled=blocked;full.disabled=!allowFull||blocked;batchGlobalSync();}
+ check.addEventListener('change',()=>{sync();if(!batchBusy&&$('batch-auto-download').checked)batchExportAll(true);});sync();if(review)actions.append(approval);actions.append(download,copy,csvButton);if(m.excluded)actions.append(full);
  const scenario=batchNode('details'),scenarioTitle=batchNode('summary','Сравнение сценариев маржинальности'),targets=batchNode('input'),scenarioStatus=batchNode('p'),st=batchTable(['Цель','Заказ','Разница с текущей ценой','Скидка','Прибыль','Маржа','В экспорт','Действие']);
- targets.type='text';targets.value=scenarioPresets(s.target).join(' ');const compare=batchButton('Сравнить',()=>{try{st.body.replaceChildren();for(const r of compareScenarios(s,targets.value.split(/[;\s]+/).filter(Boolean).map(t=>t.replace(',','.')))){const diff=discountAmount(m.after,r.after);const delta=diff==='0'?'0 ₽':diff.startsWith('-')?'+'+money(diff.slice(1)):'−'+money(diff);const tr=batchRow(st.body,[r.target+'%',money(r.after),delta,money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]);const td=batchNode('td');td.append(batchButton('Применить',()=>{try{const next=calculate(s.out,r.target,{file:s.file,sheet:s.sheet,warnings:s.warnings||[]});assertBatch(next);item.state=next;item.approved=false;item.status='Готово · цель '+next.target+'%';renderBatch();}catch(e){scenarioStatus.textContent=e.message;}}));tr.append(td);}scenarioStatus.textContent='Сравнение не меняет исходный расчёт.';}catch(e){scenarioStatus.textContent=e.message;}});
+ targets.type='text';targets.value=scenarioPresets(s.target).join(' ');const compare=batchButton('Сравнить',()=>{try{st.body.replaceChildren();for(const r of compareScenarios(s,targets.value.split(/[;\s]+/).filter(Boolean).map(t=>t.replace(',','.')))){const diff=discountAmount(m.after,r.after);const delta=diff==='0'?'0 ₽':diff.startsWith('-')?'+'+money(diff.slice(1)):'−'+money(diff);const tr=batchRow(st.body,[r.target+'%',money(r.after),delta,money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]);const td=batchNode('td');td.append(batchButton('Применить',()=>{try{const next=calculate(s.out,r.target,{file:s.file,sheet:s.sheet,warnings:s.warnings||[]});assertBatch(next);item.state=next;item.approved=false;item.downloaded=false;item.status='Готово · цель '+next.target+'%';renderBatch();}catch(e){scenarioStatus.textContent=e.message;}}));tr.append(td);}scenarioStatus.textContent='Сравнение не меняет исходный расчёт.';}catch(e){scenarioStatus.textContent=e.message;}});
  scenario.append(scenarioTitle,targets,compare,scenarioStatus,st.wrap);
  details.append(notice,controls,count,table.wrap,summary,whole,scenario,actions,status);return details;
 }
@@ -395,6 +422,7 @@ function renderBatch(){
   if(item.state){row.append(batchDetails(item));}else{const info=batchNode('div');info.append(batchNode('strong',item.name),batchNode('p',item.status));row.append(info);}
   $('batch-list').append(row);
  }
+ batchGlobalSync();
 }
 async function runBatch(){
   if(batchBusy||busy||worker||!window.XLSX)return;
@@ -404,7 +432,7 @@ async function runBatch(){
   const target=$('batch-target').value;
   try{workspaceTarget(target);}catch(e){$('batch-status').textContent=e.message;return;}
   const id=++batchGeneration, gen=generation;
-  batchBusy=true;batchItems=[];renderBatch();update();
+  batchBusy=true;batchItems=[];$('batch-short-approve').checked=false;$('batch-export-status').textContent='';renderBatch();update();
   $('batch-status').textContent='Обработка '+files.length+' файлов…';
   try{
     for(const file of files){
@@ -424,7 +452,7 @@ async function runBatch(){
       renderBatch();
     }
     $('batch-status').textContent='Готово: '+batchItems.filter(i=>i.state).length+' из '+files.length+'. Каждый заказ скачивается отдельно.';
-  }finally{if(id===batchGeneration){batchBusy=false;update();}}
+  }finally{if(id===batchGeneration){batchBusy=false;update();batchGlobalSync();if($('batch-auto-download').checked)batchExportAll(true);}}
 }
 function authorize() {
   if (!state || state.errors?.length) throw new Error('Выполните корректный расчёт');
@@ -438,7 +466,8 @@ function canExport() {
   return !!state && !state.errors?.length && state.out.some(x => !x.belowTarget) && (!requiresReview() || approved());
 }
 function syncExport() {
-  $('risk-control').classList.toggle('hidden', !requiresReview() || $('auto-approve').checked);
+  $('risk-control').classList.toggle('hidden', !requiresReview() || ($('auto-approve').checked&&!assumedBasis(state)));
+  $('risk-label').textContent=assumedBasis(state)?'Подтверждаю расчёт с предполагаемой базой цены без исходной маржи (фактическая маржа не проверена)':'Подтверждаю предупреждения только для текущего расчёта';
   const eligible = state?.out.filter(x => !x.belowTarget).length || 0;
   for (const id of ['download', 'csv', 'copy', 'download-bottom', 'copy-bottom']) $(id).disabled = !canExport();
   $('show-excluded').classList.toggle('hidden', !state?.out.some(x => x.belowTarget));
@@ -475,11 +504,14 @@ function save(data, type, name) {
 function action(fn) { return async () => { clearError(); try { await fn(); } catch (e) { error(e.message); } }; }
 $('scenario-run').addEventListener('click',runScenarios);
 $('scenario-presets').addEventListener('click',()=>{try{$('scenario-targets').value=scenarioPresets(state?.target||$('target').value).join(' ');runScenarios();}catch(e){$('scenario-status').textContent=e.message;}});
-$('batch-files').addEventListener('change',()=>{if(!batchBusy){batchItems=[];renderBatch();update();}});
+$('batch-files').addEventListener('change',()=>{if(!batchBusy){batchItems=[];$('batch-short-approve').checked=false;$('batch-export-status').textContent='';renderBatch();update();}});
+$('batch-download').addEventListener('click',()=>batchExportAll());
+$('batch-copy').addEventListener('click',async()=>{try{const items=batchItems.filter(batchAllowed);if(!items.length)return;await writeClipboard(items.map(i=>'Заказ: '+i.name+'\n'+clipboard(i.state)).join('\n\n'));$('batch-export-status').textContent='Скопировано заказов: '+items.length+'. Для импорта одного заказа используйте его собственную кнопку.';}catch(e){$('batch-export-status').textContent=e.message;}});
+for(const id of ['batch-auto-download','batch-auto-approve','batch-short-approve'])$(id).addEventListener('change',()=>{if(id!=='batch-short-approve')savePreferences();renderBatch();if(!batchBusy&&$('batch-auto-download').checked)batchExportAll(true);});
 $('batch-run').addEventListener('click',()=>{void runBatch();});
 $('batch-clear').addEventListener('click',()=>{
   if(batchBusy){batchGeneration++;batchBusy=false;worker?.terminate();worker=null;pendingReject?.(new Error('Пакет отменён'));pendingReject=null;}
-  batchItems=[];$('batch-files').value='';renderBatch();$('batch-status').textContent='Очередь очищена.';update();
+  batchItems=[];$('batch-files').value='';$('batch-short-approve').checked=false;$('batch-export-status').textContent='';renderBatch();$('batch-status').textContent='Очередь очищена.';update();
 });
 $('file').addEventListener('change', e => choose(e.target.files[0]));
 $('calc').addEventListener('click', run);
@@ -503,7 +535,7 @@ for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('chan
   if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); }
 });
 $('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', outputName(state,'csv')); }));
-async function copyResult(){ authorize(); await navigator.clipboard.writeText(clipboard(state)); $('export-note').textContent='Результат скопирован в буфер обмена.'; $('bottom-export-status').textContent=$('export-note').textContent; }
+async function copyResult(){ authorize(); await writeClipboard(clipboard(state)); $('export-note').textContent='Результат скопирован в буфер обмена.'; $('bottom-export-status').textContent=$('export-note').textContent; }
 $('copy').addEventListener('click',action(copyResult));
 $('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-status').textContent=''; try{await copyResult();}catch(e){$('bottom-export-status').textContent='Не удалось скопировать: '+e.message;throw e;} }));
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));

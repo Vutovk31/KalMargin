@@ -83,5 +83,12 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Автономный HTML');expect(html).toContain('v0.3.8');expect(html).not.toContain('<script src=');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.9');expect(html).not.toContain('<script src=');
+});
+
+test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
+ await page.goto('/');await page.locator('#nav-mass').click();await page.locator('#batch-auto-download').check();await page.locator('#batch-auto-approve').check();
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Цена без скидки','Скидка руб','Название товара'],['k',1,150,90,200,0,'KENDO']]),'Order');const buffer=Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xls'}));
+ await page.locator('#batch-files').setInputFiles({name:'Сокращенная_товарная_часть_заказа_2612-150681-59250.xls',mimeType:'application/octet-stream',buffer});await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 1');await expect(page.locator('#batch-download')).toBeDisabled();
+ const pending=page.waitForEvent('download');await page.locator('#batch-short-approve').check();expect((await pending).suggestedFilename()).toBe('KalMargin_2612-150681-59250.xlsx');await expect(page.locator('#batch-download')).toBeEnabled();
 });

@@ -1,5 +1,5 @@
-export const VERSION = '0.3.8';
-export const RULES = 'whole-ruble-price-offset-brand-floor-v8';
+export const VERSION = '0.3.9';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v9';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -65,12 +65,20 @@ export function effectiveTarget(input, target) {
 const present = v => v !== undefined && v !== null && String(v).trim() !== '';
 export function priceBasis(input) {
   const price = decimal(input.price), cost = decimal(input.cost);
-  if (!present(input.originalPrice)) return { offset: 0n, mode: 'legacy' };
+  const unverifiedShort=input.shortened===true&&!present(input.sourceMargin);
+  if (!present(input.originalPrice)) return { offset: 0n, mode: unverifiedShort?'assumed-short':'legacy' };
   const original = decimal(input.originalPrice);
   const hasRub = present(input.discountRub), hasPct = present(input.discountPct);
   const rub = hasRub ? decimal(input.discountRub) : 0n;
   const pct = hasPct ? decimal(input.discountPct) : 0n;
   if (original <= 0n || rub < 0n || pct < 0n || pct >= 100n * SCALE) fail('PRICE_BASIS', 'Некорректная цена без скидки или скидка');
+  if(unverifiedShort){
+    // An explicitly shortened source without reported margin cannot verify the real price basis.
+    // Keep a nonnegative inferred offset where possible; never make the candidate exceed current price.
+    const candidate=hasRub?original-rub:hasPct?original*(100n*SCALE-pct)/(100n*SCALE):original;
+    if(candidate<=0n)fail('PRICE_BASIS','Сокращённая выгрузка: некорректная база цены');
+    return {offset:price-(candidate>price?price:candidate),mode:'assumed-short'};
+  }
   if (!hasRub && pct !== 0n) fail('PRICE_BASIS', 'Есть скидка в процентах, но нет скидки в рублях. Невозможно определить базу маржи');
   let net = original - rub;
   const hasMargin = present(input.sourceMargin);
@@ -127,7 +135,7 @@ export function calculate(records, target, metadata = {}) {
   targetValue(target);
   const out = [], errors = [];
   for (const record of records) {
-    try { out.push(calculateRow(record, target)); }
+    try { out.push(calculateRow({...record,shortened:record.shortened===true||/сокращ[её]нн/i.test(String(metadata.file??''))}, target)); }
     catch (error) { errors.push({ sourceRow: record.sourceRow, code: record.code, input: { price: record.price, cost: record.cost, qty: record.qty }, errorCode: error.code || 'CALCULATION', reason: error.message }); }
   }
   let sum = 0n, cost = 0n, before = 0n, offsetTotal = 0n;
@@ -139,7 +147,10 @@ export function calculate(records, target, metadata = {}) {
     offsetTotal += decimal(row.priceOffset) * q;
   }
   const netSum = sum - offsetTotal;
-  return { ...metadata, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), out, errors,
+  const warnings=(metadata.warnings||[]).filter(w=>w.kind!=='ASSUMED_SHORT');
+  const assumed=out.filter(row=>row.basisMode==='assumed-short').length;
+  if(assumed)warnings.push({kind:'ASSUMED_SHORT',reason:'Сокращённая выгрузка: '+assumed+' строк без исходной маржи. База цены предполагается; фактическая маржа в корпоративной программе не подтверждена. Перед экспортом требуется отдельное подтверждение.'});
+  return { ...metadata, warnings, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), out, errors,
     summary: { sum: exact(sum, 12), cost: exact(cost, 12), profit: exact(netSum - cost, 12), before: exact(before, 12), beforeProfit: exact(before - offsetTotal - cost, 12), margin: netSum ? Number(netSum - cost) / Number(netSum) * 100 : 0, priceOffsetTotal: exact(offsetTotal, 12) } };
 }
 export function assertPriceRows(rows, target) {

@@ -89,3 +89,6 @@ Full per-order batch result tables, financial metrics, scenario comparisons, Exc
 Standalone HTML: KalMargin.html embeds the exact application and local XLSX library, plus a Blob worker. Open directly or via Pages. Local browser security policies may restrict workers/clipboard/storage; existing small-file fallback applies.
 
 Online download: a dedicated Local version block beneath the sidebar navigation downloads KalMargin.html (one self-contained file); the offline page instead displays its local-version status.
+
+## v0.3.9 — Offline boot recovery and batch export controls
+Batch independent export switches, all-order download and grouped clipboard; per-order export format unchanged. Shortened filename with missing reported margin calculates with an explicitly assumed basis; standard exports still reject inconsistent price basis. Manual confirmation for the assumed basis is required even if ordinary warning auto-approval is enabled. No corporate margin guarantee without source margin. Rule-version change requires old history reimport.
