@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data: 'sha256-MJCNXmlWDCEDPgI29u6BBmKy7jPG2L/miKxlMOxR8hY='; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data: 'sha256-AXR//nHY1xwpQolF92SQOvx3KgtTfr2p3/dAw7Ym4nk='; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Онлайн-калькулятор снижения цены до выбранной маржинальности">
   <title>Калькулятор маржинальности · версия 0.3.15</title>
@@ -1227,7 +1227,7 @@ $('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-sta
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));
 $('template').addEventListener('click', action(() => {
   const wb = window.XLSX.utils.book_new();
-  const sh = window.XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], ['00123', 4, 65000, 49500]]);
+  const sh = window.XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], ['00123', 4, 650, 495]]);
   window.XLSX.utils.book_append_sheet(wb, sh, 'Товарная часть заказа');
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([['Целевая маржинальность по умолчанию, %'], [15]]), 'Инструкция');
   window.XLSX.writeFile(wb, 'KalMargin_template.xlsx');
