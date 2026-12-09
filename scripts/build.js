@@ -9,4 +9,5 @@ if (/https?:\/\//.test(html)) throw new Error('Unexpected external HTML dependen
 rmSync('dist', { recursive: true, force: true }); mkdirSync('dist');
 for (const file of ['index.html', 'src', 'vendor']) cpSync(file, 'dist/' + file, { recursive: true });
 writeStandalone(html,readFileSync('vendor/xlsx-0.18.5.min.js','utf8'));
+if(!readFileSync('KalMargin.html').equals(readFileSync('dist/KalMargin.html')))throw new Error('Published standalone HTML differs from generated build');
 console.log('Static build complete; local dependency SHA-256 verified.');

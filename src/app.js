@@ -1,9 +1,9 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.9';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.9';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.9';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.9';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.9';
-import { exportFilename } from './naming.js?v=0.3.9';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.10';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.10';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.10';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.10';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.10';
+import { exportFilename } from './naming.js?v=0.3.10';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -198,7 +198,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.9', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.10', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -565,7 +565,21 @@ for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) $('drop').add
   e.preventDefault(); $('drop').classList.toggle('over', type === 'dragenter' || type === 'dragover');
   if (type === 'drop') choose(e.dataTransfer.files[0]);
 });
+const TIP_KEY='kalmargin.quick-export-tip.v1';
+function showQuickTip(){
+  // A useful hint, not a forced configuration change. Show once per browser storage.
+  try{if(localStorage.getItem(TIP_KEY)==='seen')return;localStorage.setItem(TIP_KEY,'seen');}catch{/* show once per page if storage unavailable */}
+  $('quick-tip').hidden=false;
+}
+$('tip-close').addEventListener('click',()=>{$('quick-tip').hidden=true;});
+$('tip-focus').addEventListener('click',()=>{
+  const toggle=$('auto-download').checked?$('auto-approve'):$('auto-download');
+  const label=toggle.closest('label');toggle.focus();label?.classList.add('tip-highlight');
+  setTimeout(()=>label?.classList.remove('tip-highlight'),1800);
+  $('quick-tip').hidden=true;
+});
 loadPreferences();
+showQuickTip();
 loadTarget();
 $('batch-target').value=$('target').value;
 ready();

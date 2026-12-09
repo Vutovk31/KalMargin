@@ -94,3 +94,6 @@ Online download: a dedicated Local version block beneath the sidebar navigation 
 Batch independent export switches, all-order download and grouped clipboard; per-order export format unchanged. Shortened filename with missing reported margin calculates with an explicitly assumed basis; standard exports still reject inconsistent price basis. Manual confirmation for the assumed basis is required even if ordinary warning auto-approval is enabled. No corporate margin guarantee without source margin. Rule-version change requires old history reimport.
 
 Standalone is generated from the current modules on every `npm run build` (dist/KalMargin.html). The XLSX library is a base64 data script, not raw HTML script text; worker payload encoded, Blob created lazily. Both hosted and file:// offline browser regression are mandatory. Download via the sidebar link.
+
+## v0.3.10 — Published offline file and first-open export hint
+The committed root KalMargin.html is byte-checked against generated dist/KalMargin.html, because GitHub Pages serves the root branch, not CI dist. Versioned download URL. First-open export hint with dismiss and focus action; no automatic preference change. No calculation rule changes.

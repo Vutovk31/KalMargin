@@ -1,4 +1,4 @@
-export const VERSION = '0.3.9';
+export const VERSION = '0.3.10';
 export const RULES = 'whole-ruble-price-offset-brand-floor-v9';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;

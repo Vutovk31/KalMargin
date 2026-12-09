@@ -1,4 +1,4 @@
-import { exportableRows, assertPriceRows, assertExport, decimal, exact, protectedBrand } from './core.js?v=0.3.9';
+import { exportableRows, assertPriceRows, assertExport, decimal, exact, protectedBrand } from './core.js?v=0.3.10';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');

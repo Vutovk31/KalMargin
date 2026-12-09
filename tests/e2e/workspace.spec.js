@@ -84,7 +84,7 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.9');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.10');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
@@ -96,4 +96,8 @@ test('batch auto exports and assumptions need separate approval even with auto a
 
 test('downloaded local file works with network offline and navigation',async({page,context})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.setOffline(true);await page.goto(pathToFileURL(process.cwd()+'/dist/KalMargin.html').href);expect(errors).toEqual([]);await expect(page.locator('#status')).toContainText('модуль Excel готов');await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await page.locator('#batch-files').setInputFiles(['fixtures/synthetic-order.xlsx','fixtures/synthetic-order.xls']);await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-download')).toBeEnabled();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();await page.locator('#nav-single').click();await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(errors).toEqual([]);
+});
+
+test('quick export hint shows once, can be dismissed, leaves preferences unchanged',async({page})=>{
+ await page.goto('/');await expect(page.locator('#quick-tip')).toBeVisible();const before=await page.locator('#auto-approve').isChecked();await page.locator('#tip-close').click();await expect(page.locator('#quick-tip')).toBeHidden();expect(await page.locator('#auto-approve').isChecked()).toBe(before);await page.reload();await expect(page.locator('#quick-tip')).toBeHidden();
 });
