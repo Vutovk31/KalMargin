@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 const order=['core','naming','import','export','history','workspace','app'];
 const read=name=>readFileSync('src/'+name+'.js','utf8');
 function wrap(name,source){
@@ -22,5 +23,10 @@ export function writeStandalone(html,vendor){
  if(!pattern.test(html))throw new Error('HTML script anchors not found');
  const library='<script src="data:application/javascript;base64,'+b64(vendor)+'"></script>';
  const inline='<script>\n'+source.replace(/<\/script/gi,'<\\/script')+'\n</script>';
- writeFileSync('dist/KalMargin.html',html.replace(pattern,()=>library+'\n'+inline),'utf8');
+ const hash=createHash('sha256').update(inline.slice('<script>'.length,-'</script>'.length),'utf8').digest('base64');
+ const policy="default-src 'none'; script-src data: 'sha256-"+hash+"'; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'";
+ const csp=/<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
+ if(!csp.test(html))throw new Error('CSP anchor not found');
+ const output=html.replace(csp,()=>'<meta http-equiv="Content-Security-Policy" content="'+policy+'">').replace(pattern,()=>library+'\n'+inline);
+ writeFileSync('dist/KalMargin.html',output,'utf8');
 }
