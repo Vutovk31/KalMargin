@@ -97,3 +97,6 @@ Standalone is generated from the current modules on every `npm run build` (dist/
 
 ## v0.3.10 — Published offline file and first-open export hint
 The committed root KalMargin.html is byte-checked against generated dist/KalMargin.html, because GitHub Pages serves the root branch, not CI dist. Versioned download URL. First-open export hint with dismiss and focus action; no automatic preference change. No calculation rule changes.
+
+## v0.3.11 — Compact desktop visual revision
+Widen desktop shell to 1560px, reduce header, card, input, dropzone, button and vertical whitespace. No global zoom; mobile layout remains unchanged. Display version 0.3.11; calculation engine/cache modules remain 0.3.10 unchanged. Offline HTML uses identical new markup/CSS and the original hashed scripts; CI asserts exact regenerated equality. Added 1662×900 viewport regression.
