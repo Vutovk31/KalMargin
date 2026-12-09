@@ -1,4 +1,4 @@
-import { ValidationError, decimal, exact } from './core.js?v=0.3.14';
+import { ValidationError, decimal, exact } from './core.js?v=0.3.15';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -14,7 +14,7 @@ export function locate(rows) {
     });
     if (Object.keys(map).length === 4) {
       if (duplicates.length) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначные обязательные колонки: ' + duplicates.join(', '));
-      const optional = { status: ['статустовара'], name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'], originalPrice: ['ценабезскидки'], discountRub: ['скидкаруб'], discountPct: ['скидка'], sourceMargin: ['маржатовара'] };
+      const optional = { status: ['статустовара'], lineTotal: ['сумма', 'суммастроки'], vmt: ['вмт', 'vmt', 'брендвмт', 'признаквмт'], name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'], originalPrice: ['ценабезскидки'], discountRub: ['скидкаруб'], discountPct: ['скидка'], sourceMargin: ['маржатовара'] };
       for (const [key, names] of Object.entries(optional)) {
         const matches = (rows[r] || []).map((value, c) => names.includes(norm(value)) && (key !== 'discountPct' || String(value).includes('%')) ? c : -1).filter(c => c >= 0);
         if (matches.length > 1) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначная колонка: ' + key);
@@ -82,11 +82,16 @@ export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
   for (const record of imported.records) {
     const row = {...record};
     try {
-      for (const key of ['price', 'cost', 'originalPrice', 'discountRub']) {
+      for (const key of ['price', 'cost', 'originalPrice', 'discountRub', 'lineTotal']) {
         if (row[key] === undefined || row[key] === null || String(row[key]).trim() === '') continue;
         const raw = decimal(row[key]);
         if (sourceUnit === 'kopeck' && raw % 100n !== 0n) throw new ValidationError('PRECISION', 'После перевода копеек в рубли допускается не более 6 знаков');
         row[key] = exact(sourceUnit === 'kopeck' ? raw / 100n : raw);
+      }
+      if (row.lineTotal !== undefined && row.lineTotal !== null && String(row.lineTotal).trim() !== '') {
+        const total=decimal(row.lineTotal), price=decimal(row.price), qty=decimal(row.qty);
+        const delta=price*qty-total*1000000n;
+        if ((delta<0n?-delta:delta)>10000000000n) throw new ValidationError('LINE_TOTAL','Цена × количество не совпадает с исходной суммой строки (допуск 0,01 ₽)');
       }
       records.push(row);
     } catch (e) {
