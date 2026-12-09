@@ -541,7 +541,7 @@ $('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-sta
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));
 $('template').addEventListener('click', action(() => {
   const wb = window.XLSX.utils.book_new();
-  const sh = window.XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], ['00123', 4, 65000, 49500]]);
+  const sh = window.XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], ['00123', 4, 650, 495]]);
   window.XLSX.utils.book_append_sheet(wb, sh, 'Товарная часть заказа');
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([['Целевая маржинальность по умолчанию, %'], [15]]), 'Инструкция');
   window.XLSX.writeFile(wb, 'KalMargin_template.xlsx');
