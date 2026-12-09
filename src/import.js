@@ -1,4 +1,4 @@
-import { ValidationError, decimal, exact } from './core.js?v=0.3.15';
+import { ValidationError, decimal, exact } from './core.js?v=0.3.16';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -77,7 +77,7 @@ export function readWorkbook(XLSX, buffer, selectedSheet) {
 export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
   if (!imported.records) return imported;
   if (imported.moneyUnit === 'rub') throw new ValidationError('MONEY_UNIT', 'Повторное преобразование денежных колонок запрещено');
-  if (sourceUnit !== 'rub' && sourceUnit !== 'kopeck') throw new ValidationError('MONEY_UNIT', 'Неизвестная единица денежных колонок');
+  if (sourceUnit !== 'rub') throw new ValidationError('MONEY_UNIT', 'Штатная выгрузка принимается только в рублях');
   const errors = [...(imported.errors || [])], records = [];
   for (const record of imported.records) {
     const row = {...record};
@@ -85,8 +85,7 @@ export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
       for (const key of ['price', 'cost', 'originalPrice', 'discountRub', 'lineTotal']) {
         if (row[key] === undefined || row[key] === null || String(row[key]).trim() === '') continue;
         const raw = decimal(row[key]);
-        if (sourceUnit === 'kopeck' && raw % 100n !== 0n) throw new ValidationError('PRECISION', 'После перевода копеек в рубли допускается не более 6 знаков');
-        row[key] = exact(sourceUnit === 'kopeck' ? raw / 100n : raw);
+        row[key] = exact(raw);
       }
       if (row.lineTotal !== undefined && row.lineTotal !== null && String(row.lineTotal).trim() !== '') {
         const total=decimal(row.lineTotal), price=decimal(row.price), qty=decimal(row.qty);

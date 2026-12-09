@@ -14,10 +14,12 @@ test('standard RUB export preserves price magnitude and decimal kopecks',()=>{
  assert.equal(result.summary.sum,'84720');
  assert.throws(()=>normalizeOrderMoney(normalized),/Повторное/);
 });
-test('explicit kopeck format is converted only when explicitly requested',()=>{
- const r=normalizeOrderMoney({records:[{price:'1500000',cost:'1200050',qty:'6'}]},'kopeck');
- assert.equal(r.records[0].price,'15000');
- assert.equal(r.records[0].cost,'12000.5');
+test('non-RUB scale is rejected; large RUB amounts are not divided',()=>{
+ const raw={records:[{price:'1500000',cost:'1200050',qty:'6'}]};
+ assert.throws(()=>normalizeOrderMoney(raw,'kopeck'),/только в рублях/);
+ const r=normalizeOrderMoney(raw);
+ assert.equal(r.records[0].price,'1500000');
+ assert.equal(r.records[0].cost,'1200050');
 });
 test('deleted order lines are not imported',()=>{
  const rows=[['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Статус товара'],['A',1,100,50,'Добавление товара в заказ'],['B',1,100,50,'Удален'],['C',1,100,50,'Удалён']];
