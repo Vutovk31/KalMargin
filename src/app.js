@@ -639,7 +639,7 @@ startHistory();
       if(type!=='drop'||input.disabled||!e.dataTransfer?.files.length)return;
       try{
         input.files=e.dataTransfer.files;
-        input.dispatchEvent(new Event('change',{bubbles:true}));
+        input.dispatchEvent(new window.Event('change',{bubbles:true}));
       }catch{
         if(status)status.textContent='Не удалось перенести файлы. Выберите их нажатием на поле загрузки.';
       }
