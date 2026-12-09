@@ -149,5 +149,5 @@ test('full order recovery uses the same legacy workbook schema and leaves exclud
 test('protected excluded rows are blocked even in manual full-order export',()=>{
  const s=calculate([{code:'k',qty:1,price:111,cost:94,brand:'KENDO'},{code:'ordinary',qty:1,price:200,cost:100}],'15');
  assert.throws(()=>fullOrderData(s),/защищённый бренд/);
- assert.equal(book(resultBook(XLSX,s)).Sheets['Результат'].A2.v,'ordinary');
+ assert.equal(resultBook(XLSX,s).Sheets['Результат'].A2.v,'ordinary');
 });
