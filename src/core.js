@@ -1,5 +1,5 @@
-export const VERSION = '0.3.10';
-export const RULES = 'whole-ruble-price-offset-brand-floor-v9';
+export const VERSION = '0.3.12';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v10-explicit-currency';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -49,6 +49,7 @@ const brandPattern=/(?:^|[^\p{L}\p{N}])(GIGANT|ГИГАНТ|INFORCE|ИНФОРС
 // SKU verified against the public KENDO product card (45107).
 export function protectedBrand(input){
   if(String(input.code??'').trim()==='33174768')return 'KENDO';
+  if(['19604898','19603848'].includes(String(input.code??'').trim()))return 'GIGANT';
   for(const value of [input.brand,input.name]){
     const match=String(value??'').normalize('NFKC').match(brandPattern);
     if(match)return brandAliases[match[1].toUpperCase()]||'';
