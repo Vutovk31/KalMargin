@@ -584,3 +584,40 @@ loadTarget();
 $('batch-target').value=$('target').value;
 ready();
 startHistory();
+
+/* Batch drop zone: same UI as the single-order upload. */
+(()=>{
+  const input=document.getElementById('batch-files');
+  const zone=document.getElementById('batch-drop');
+  const name=document.getElementById('batch-filename');
+  if(!input||!zone||!name)return;
+  const status=document.getElementById('batch-status');
+  function sync(){
+    const files=Array.from(input.files||[]);
+    name.textContent=files.length===0?'Файлы не выбраны':files.length===1?files[0].name:'Выбрано файлов: '+files.length;
+    name.title=files.map(f=>f.name).join('\n');
+  }
+  input.addEventListener('change',()=>{
+    sync();
+    if(!input.disabled&&status)status.textContent=input.files.length?'Выбрано файлов: '+input.files.length+'. Нажмите «Рассчитать пакет».':'Выберите файлы.';
+  });
+  document.getElementById('batch-clear').addEventListener('click',sync);
+  for(const type of ['dragenter','dragover','dragleave','drop']){
+    zone.addEventListener(type,e=>{
+      e.preventDefault();
+      if(type==='dragleave'&&e.relatedTarget&&zone.contains(e.relatedTarget))return;
+      const isFile=Array.from(e.dataTransfer?.types||[]).includes('Files');
+      const active=!input.disabled&&isFile&&(type==='dragenter'||type==='dragover');
+      zone.classList.toggle('over',active);
+      if(type==='dragover'&&e.dataTransfer)e.dataTransfer.dropEffect=active?'copy':'none';
+      if(type!=='drop'||input.disabled||!e.dataTransfer?.files.length)return;
+      try{
+        input.files=e.dataTransfer.files;
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+      }catch{
+        if(status)status.textContent='Не удалось перенести файлы. Выберите их нажатием на поле загрузки.';
+      }
+    });
+  }
+  sync();
+})();
