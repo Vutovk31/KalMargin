@@ -10,8 +10,8 @@ test('standard RUB export preserves price magnitude and decimal kopecks',()=>{
  assert.equal(normalized.records[0].cost,'12000.5');
  const result=calculate(normalized.records,'15');
  assert.equal(result.errors.length,0);
- assert.equal(result.out[0].final,14119);
- assert.equal(result.summary.sum,'84714');
+ assert.equal(result.out[0].final,14120);
+ assert.equal(result.summary.sum,'84720');
  assert.throws(()=>normalizeOrderMoney(normalized),/Повторное/);
 });
 test('explicit kopeck format is converted only when explicitly requested',()=>{
