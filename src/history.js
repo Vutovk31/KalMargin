@@ -7,7 +7,7 @@ const DB = 'kalmargin-history-v1';
 const STORE = 'history';
 const KEY = 'entries';
 const bytes = value => JSON.stringify(value).length * 2;
-const fields = ['code', 'sourceRow', 'price', 'cost', 'qty', 'originalPrice', 'discountRub', 'discountPct', 'sourceMargin', 'shortened'];
+const fields = ['code', 'sourceRow', 'price', 'cost', 'qty', 'originalPrice', 'discountRub', 'discountPct', 'sourceMargin', 'shortened', 'vmt'];
 export function makeEntry(state, now = Date.now()) {
   assertExport(state);
   const records = state.out.map(row => {
