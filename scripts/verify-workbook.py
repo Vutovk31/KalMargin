@@ -27,7 +27,10 @@ for sheet in source:
                 cap = int(price.to_integral_value(rounding=ROUND_FLOOR))
                 assert cap >= 1, 'Source needs an impossible positive whole-ruble price'
                 brand_text = ' '.join(str(row[values.index(name)]) for name in ['Название товара', 'Бренд'] if name in values)
-                floor = max(target, Decimal(20)) if re.search(r'(?<![^\W_])(?:GIGANT|INFORCE)(?![^\W_])', brand_text, re.I) else target
+                explicit = str(row[values.index('Бренд')]) if 'Бренд' in values else ''
+                explicit = re.sub(r'[\s.\-]+', '', explicit.upper())
+                protected = str(row[columns['Код товара']]) == '33174768' or re.search(r'(?<![^\W_])(?:GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?![^\W_])', brand_text, re.I) or explicit in ('ВСЕИНСТРУМЕНТЫРУ','ВСЕИНСТРУМЕНТЫ','VSEINSTRUMENTIRU','VSEINSTRUMENTI')
+                floor = max(target, Decimal(20)) if protected else target
                 offset = Decimal(0)
                 if 'Цена без скидки' in values and row[values.index('Цена без скидки')] not in (None, ''):
                     original = Decimal(str(row[values.index('Цена без скидки')]))

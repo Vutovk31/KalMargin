@@ -1,5 +1,5 @@
-export const VERSION = '0.3.6';
-export const RULES = 'whole-ruble-price-offset-v6';
+export const VERSION = '0.3.7';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v7';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -42,11 +42,24 @@ export function targetValue(value) {
   return target;
 }
 export const validPrice = value => Number.isSafeInteger(value) && value >= 1;
+// Approved protected brands; Unicode boundaries prevent matching e.g. ATLETIC.
+export const PROTECTED_BRANDS=Object.freeze(['GIGANT','INFORCE','KENDO','GRIZZLY','AEG','RYOBI','KEYANG','ATLET','VOLTFACE','ВСЕИНСТРУМЕНТЫ.РУ']);
+const brandAliases=Object.freeze({GIGANT:'GIGANT','ГИГАНТ':'GIGANT',INFORCE:'INFORCE','ИНФОРС':'INFORCE',KENDO:'KENDO','КЕНДО':'KENDO',GRIZZLY:'GRIZZLY','ГРИЗЛИ':'GRIZZLY','ГРИЗЗЛИ':'GRIZZLY',AEG:'AEG',RYOBI:'RYOBI','РИОБИ':'RYOBI',KEYANG:'KEYANG',KIANG:'KEYANG','КЕЯНГ':'KEYANG','КИЯНГ':'KEYANG',ATLET:'ATLET','АТЛЕТ':'ATLET',VOLTFACE:'VOLTFACE'});
+const brandPattern=/(?:^|[^\p{L}\p{N}])(GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?=$|[^\p{L}\p{N}])/iu;
+// SKU verified against the public KENDO product card (45107).
+export function protectedBrand(input){
+  if(String(input.code??'').trim()==='33174768')return 'KENDO';
+  for(const value of [input.brand,input.name]){
+    const match=String(value??'').normalize('NFKC').match(brandPattern);
+    if(match)return brandAliases[match[1].toUpperCase()]||'';
+  }
+  const explicit=String(input.brand??'').normalize('NFKC').toUpperCase().replace(/[\s.\-]+/g,'');
+  if(['ВСЕИНСТРУМЕНТЫРУ','ВСЕИНСТРУМЕНТЫ','VSEINSTRUMENTIRU','VSEINSTRUMENTI'].includes(explicit))return 'ВСЕИНСТРУМЕНТЫ.РУ';
+  return '';
+}
 export function effectiveTarget(input, target) {
   const requested = targetValue(target);
-  // Either explicit brand or a standalone brand in the product name enforces the floor.
-  const protectedBrand = [input.brand, input.name].some(value => /(?:^|[^\p{L}\p{N}])(GIGANT|INFORCE)(?=$|[^\p{L}\p{N}])/iu.test(String(value ?? '')));
-  return protectedBrand && requested < 20000000n ? 20000000n : requested;
+  return protectedBrand(input) && requested < 20000000n ? 20000000n : requested;
 }
 // Infer the price component excluded from margin, from the standard order export.
 const present = v => v !== undefined && v !== null && String(v).trim() !== '';

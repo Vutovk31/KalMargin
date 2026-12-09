@@ -104,3 +104,12 @@ test('price basis adjustment is added before rounding, not as an arbitrary buffe
   const excluded = calculateRow({ ...input, price: '505', originalPrice: '499', sourceMargin: '19.82' }, '15');
   assert.equal(excluded.belowTarget, true);
 });
+
+test('expanded protected brand list and exact price floors',()=>{
+ for(const brand of ['GIGANT','INFORCE','Kendo','Grizzly','AEG','Ryobi','KEYANG','Kiang','КЕЯНГ','ATLET','Атлет','VOLTFACE','ВсеИнструменты.ру','VseInstrumenti.ru']){
+  const r=calculateRow({code:'test',qty:1,price:200,cost:93.42,brand},'15');assert.equal(r.effectiveTarget,'20',brand);assert.equal(r.final,117,brand);assert.ok(r.finalMargin>=20,brand);assert.equal(calculateRow({...r,brand},'25').effectiveTarget,'25');
+ }
+ const k=calculateRow({code:'33174768',qty:30,price:111.18,cost:93.42},'15');assert.equal(k.effectiveTarget,'20');assert.equal(k.requiredPrice,'117');assert.equal(k.belowTarget,true);
+ assert.equal(calculateRow({code:'other',qty:1,price:200,cost:93.42,name:'ATLETIC tool'},'15').effectiveTarget,'15');
+ const offset=calculateRow({code:'k',qty:1,price:150.18,cost:93.42,brand:'KENDO',originalPrice:150,discountRub:0,discountPct:0},'15');assert.equal(offset.final,117);assert.ok(offset.finalMargin>=20);
+});

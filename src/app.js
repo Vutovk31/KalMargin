@@ -1,9 +1,9 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.6';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.6';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.6';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.6';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.6';
-import { exportFilename } from './naming.js?v=0.3.6';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.7';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.7';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.7';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.7';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.7';
+import { exportFilename } from './naming.js?v=0.3.7';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -195,7 +195,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.6', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.7', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -436,7 +436,7 @@ function syncExport() {
     try {
       fullOrderData(state);
       $('full-order').disabled = requiresReview() && !approved();
-      $('full-order-note').textContent = 'Если рабочая программа не принимает неполную выгрузку, можно скачать все строки в прежнем формате. Исключённые товары сохранят исходную цену и исходную маржу ниже цели. Только ручное скачивание.';
+      $('full-order-note').textContent = 'Если рабочая программа не принимает неполную выгрузку, можно скачать все строки в прежнем формате. Исключённые обычные товары сохранят исходную цену и исходную маржу ниже цели. Только ручное скачивание.';
     } catch (e) { $('full-order-note').textContent = e.message; }
   }
   $('export-note').classList.toggle('no-export', !eligible);

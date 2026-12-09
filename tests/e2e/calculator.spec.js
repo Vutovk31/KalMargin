@@ -322,3 +322,10 @@ test('manual full-order retry keeps excluded prices and standard export stays un
   await page.locator('#target').fill('20');
   await expect(page.locator('#full-order')).toBeHidden();
 });
+
+test('KENDO and expanded protected brands export whole rubles or are excluded',async({page})=>{
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],['33174768',30,111.18,93.42,'KENDO 45107'],['k2',1,200,93.42,'KENDO tool'],['g',1,200,93.42,'Grizzly tool'],['r',1,200,93.42,'RYOBI tool'],['a',1,200,93.42,'AEG tool'],['key',1,200,93.42,'KEYANG tool'],['at',1,200,93.42,'Атлет tool'],['ordinary',1,200,93.42,'Other']]),'Order');
+ await page.goto('/');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles({name:'brands.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xlsx'}))});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await expect(page.locator('#tbody tr').first().locator('td').nth(6)).toHaveText('20%');await expect(page.locator('#full-order')).toBeDisabled();
+ const out=XLSX.read(await download(page,'#download'),{type:'buffer'}).Sheets['Результат'];expect(out['!ref']).toBe('A1:C8');for(let r=2;r<=7;r++){expect(out['B'+r].v).toBe(117);expect(out['C'+r].v).toBeGreaterThanOrEqual(.2);}expect(out.B8.v).toBe(110);
+});

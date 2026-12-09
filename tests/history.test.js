@@ -8,7 +8,7 @@ test('minimized history restores equivalent results and duplicate warnings', () 
   const e = makeEntry(s);
   assert.equal(e.order,'2612-123456-12345');
   assert.ok(!JSON.stringify(e).includes('Inforce sample'));
-  assert.equal(e.records[0].brand,'GIGANT');
+  assert.equal(e.records[0].brand,'INFORCE');
   const restored=restoreEntry(e);
   assert.deepEqual(restored.out.map(r=>r.final), s.out.map(r=>r.final));
   assert.deepEqual(restored.summary,s.summary);
@@ -24,4 +24,10 @@ test('history bounded by age, count and approximate payload size', () => {
   assert.equal(prune([{id:'expired',created:now-HISTORY_TTL}],now).length,0);
   assert.equal(prune([{id:'huge',created:now,data:'x'.repeat(HISTORY_BYTES)}],now).length,0);
   assert.equal(discountAmount('100.123456789012','90.123456789011'),'10.000000000001');
+});
+
+test('new protected brands survive history restore and old rules are rejected',()=>{
+ const e=makeEntry(calculate([{code:'x',qty:1,price:200,cost:100,name:'KENDO tool'}],'15'));
+ assert.equal(e.records[0].brand,'KENDO');assert.equal(restoreEntry(e).out[0].effectiveTarget,'20');
+ assert.throws(()=>restoreEntry({...e,rules:'whole-ruble-price-offset-v6'}),/устарела/);
 });

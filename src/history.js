@@ -1,5 +1,5 @@
-import { extractOrderNumber } from './naming.js?v=0.3.6';
-import { calculate, assertExport, effectiveTarget, exact, RULES, VERSION } from './core.js?v=0.3.6';
+import { extractOrderNumber } from './naming.js?v=0.3.7';
+import { calculate, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.7';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
@@ -12,7 +12,7 @@ export function makeEntry(state, now = Date.now()) {
   assertExport(state);
   const records = state.out.map(row => {
     const input = Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]));
-    if (effectiveTarget(row, '0') === 20000000n) input.brand = 'GIGANT';
+    const brand=protectedBrand(row); if(brand)input.brand=brand;
     return input;
   });
   const order = extractOrderNumber(state.file);

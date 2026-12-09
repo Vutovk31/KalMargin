@@ -1,4 +1,4 @@
-import { exportableRows, assertPriceRows, assertExport, decimal, exact } from './core.js?v=0.3.6';
+import { exportableRows, assertPriceRows, assertExport, decimal, exact, protectedBrand } from './core.js?v=0.3.7';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
@@ -37,6 +37,7 @@ export function fullOrderData(state) {
   const scale = 1000000n;
   const rows = state.out.map(row => {
     if (!row.belowTarget) return row;
+    if(protectedBrand(row))throw new Error('Полная выгрузка заблокирована: защищённый бренд ниже обязательного порога. Согласуйте цену отдельно.');
     const value = decimal(row.price);
     if (value % scale !== 0n || value < scale) throw new Error('Полная выгрузка невозможна: исходная цена исключённой позиции содержит копейки.');
     return { ...row, final: Number(value / scale), finalMargin: row.currentMargin };

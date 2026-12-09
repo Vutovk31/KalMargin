@@ -79,3 +79,6 @@ Three glass navigation buttons: single discount, mass discounts, local history. 
 
 ## v0.3.6 — Order export names
 Excel and CSV outputs use KalMargin_<order number> based on a unique order number in the source filename (NNNN-NNNNNN-NNNNN). Full-order export adds _все_строки. No unique order number: KalMargin_Заявка_0001, etc. A local counter is stored without commercial data; if storage fails, a timestamp-based identifier is used. Naming applies to single, automatic, bottom, batch and history exports. Workbook content unchanged.
+
+## v0.3.7 — Protected brand floors
+20% minimum for GIGANT, INFORCE, KENDO, GRIZZLY, AEG, RYOBI, KEYANG (KIANG), ATLET, VOLTFACE, and explicit VseInstrumenti.ru brand; recognized Cyrillic variants and confirmed KENDO SKU 33174768. Standard export retains whole-ruble ceiling and no increase. Manual full export blocks excluded protected brands. History rule version bumped: old records remain visible but require original source reimport because old history omitted ordinary brand/name data. Public brand membership is not a guarantee of corporate policy; no automatic expansion to other exclusive import brands. Corporate repricing remains unverified without original and applied XLSX.
