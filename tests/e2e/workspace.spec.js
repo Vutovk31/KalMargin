@@ -77,3 +77,7 @@ test('batch shows independent full results and identical export to single',async
  await page.locator('#file').setInputFiles(payload('order1.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();const pending=page.waitForEvent('download');await page.locator('#download').click();const single=await readFile(await(await pending).path());
  await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles([payload('order1.xlsx'),payload('order2.xlsx')]);await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-list .batch-result')).toHaveCount(2);await expect(page.locator('#batch-list .batch-result .metrics')).toHaveCount(2);const result=page.waitForEvent('download');await page.locator('#batch-list').getByRole('button',{name:'Excel',exact:true}).first().click();expect((await readFile(await(await result).path())).equals(single)).toBe(true);
 });
+
+test('standalone HTML processes Excel without external assets',async({page})=>{
+ const failures=[];page.on('pageerror',e=>failures.push(e.message));await page.goto('/KalMargin.html');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(failures).toEqual([]);
+});

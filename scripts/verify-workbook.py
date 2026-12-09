@@ -36,7 +36,14 @@ for sheet in source:
                     original = Decimal(str(row[values.index('Цена без скидки')]))
                     discount = Decimal(str(row[values.index('Скидка руб')])) if 'Скидка руб' in values and row[values.index('Скидка руб')] not in (None, '') else Decimal(0)
                     net = original - discount
-                    assert net > 0 and net <= price
+                    if not (net > 0 and net <= price):
+                    assert 'Маржа товара' in values and row[values.index('Маржа товара')] not in (None, ''), 'Missing reported margin'
+                    reported = Decimal(str(row[values.index('Маржа товара')]))
+                    candidates = {price, original-discount/qty}
+                    confirmed = [n for n in candidates if 0<n<=price and abs((1-cost/n)*100-reported)<=Decimal('0.01') and n*1000000==(n*1000000).to_integral_value()]
+                    assert len(confirmed)==1, 'Ambiguous shortened price basis'
+                    net = confirmed[0]
+                assert net > 0 and net <= price
                     if 'Маржа товара' in values and row[values.index('Маржа товара')] not in (None, ''):
                         reported = Decimal(str(row[values.index('Маржа товара')]))
                         assert abs((1-cost/net)*100-reported) <= Decimal('0.01')

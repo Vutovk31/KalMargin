@@ -7,4 +7,5 @@ const html = readFileSync('index.html', 'utf8');
 if (/https?:\/\//.test(html)) throw new Error('Unexpected external HTML dependency');
 rmSync('dist', { recursive: true, force: true }); mkdirSync('dist');
 for (const file of ['index.html', 'src', 'vendor']) cpSync(file, 'dist/' + file, { recursive: true });
+cpSync('KalMargin.html','dist/KalMargin.html');
 console.log('Static build complete; local dependency SHA-256 verified.');
