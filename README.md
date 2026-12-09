@@ -82,3 +82,6 @@ Excel and CSV outputs use KalMargin_<order number> based on a unique order numbe
 
 ## v0.3.7 — Protected brand floors
 20% minimum for GIGANT, INFORCE, KENDO, GRIZZLY, AEG, RYOBI, KEYANG (KIANG), ATLET, VOLTFACE, and explicit VseInstrumenti.ru brand; recognized Cyrillic variants and confirmed KENDO SKU 33174768. Standard export retains whole-ruble ceiling and no increase. Manual full export blocks excluded protected brands. History rule version bumped: old records remain visible but require original source reimport because old history omitted ordinary brand/name data. Public brand membership is not a guarantee of corporate policy; no automatic expansion to other exclusive import brands. Corporate repricing remains unverified without original and applied XLSX.
+
+## v0.3.8 — Batch parity and verified shortened price recovery
+Full per-order batch result tables, financial metrics, scenario comparisons, Excel/CSV/clipboard. Same shared core and row presentation. For inconsistent original-price fields, recover only when independently reported margin confirms one unambiguous candidate. Unknown/ambiguous bases remain blocked. Old history needs source reimport due to rule change. Actual three reported XLS files unavailable.

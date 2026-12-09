@@ -71,3 +71,9 @@ test('named orders use their order number for all exports; anonymous exports inc
  await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles({name:'Товарная_часть_заказа_2612-103091-61507.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 1');
  const pending=page.waitForEvent('download');await page.locator('#batch-list').getByRole('button',{name:'Excel',exact:true}).click();expect((await pending).suggestedFilename()).toBe('KalMargin_2612-103091-61507.xlsx');
 });
+
+test('batch shows independent full results and identical export to single',async({page})=>{
+ await page.goto('/');await page.locator('#auto-download').uncheck();const buffer=await readFile('fixtures/synthetic-order.xlsx');const payload=name=>({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ await page.locator('#file').setInputFiles(payload('order1.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();const pending=page.waitForEvent('download');await page.locator('#download').click();const single=await readFile(await(await pending).path());
+ await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles([payload('order1.xlsx'),payload('order2.xlsx')]);await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-list .batch-result')).toHaveCount(2);await expect(page.locator('#batch-list .batch-result .metrics')).toHaveCount(2);const result=page.waitForEvent('download');await page.locator('#batch-list').getByRole('button',{name:'Excel',exact:true}).first().click();expect((await readFile(await(await result).path())).equals(single)).toBe(true);
+});

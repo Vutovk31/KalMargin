@@ -1,5 +1,5 @@
-export const VERSION = '0.3.7';
-export const RULES = 'whole-ruble-price-offset-brand-floor-v7';
+export const VERSION = '0.3.8';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v8';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -72,9 +72,22 @@ export function priceBasis(input) {
   const pct = hasPct ? decimal(input.discountPct) : 0n;
   if (original <= 0n || rub < 0n || pct < 0n || pct >= 100n * SCALE) fail('PRICE_BASIS', 'Некорректная цена без скидки или скидка');
   if (!hasRub && pct !== 0n) fail('PRICE_BASIS', 'Есть скидка в процентах, но нет скидки в рублях. Невозможно определить базу маржи');
-  const net = original - rub;
-  if (net <= 0n || net > price) fail('PRICE_BASIS', 'Цена без надбавки не согласуется с итоговой ценой. Проверьте колонки цены и скидки');
+  let net = original - rub;
   const hasMargin = present(input.sourceMargin);
+  if (net <= 0n || net > price) {
+    // Shortened order exports may contain a line-level discount or inconsistent list price.
+    // Never discard the offset unless the source margin independently confirms the current price.
+    if (!hasMargin) fail('PRICE_BASIS', 'Цена без надбавки не согласуется с итоговой ценой. Нужна исходная маржа для проверки сокращённой выгрузки');
+    const reported=decimal(input.sourceMargin);
+    const agrees=n=>{if(n<=0n||n>price)return false;const d=(n-cost)*100n*SCALE-reported*n;return (d<0n?-d:d)<=10000n*n;};
+    const qty=decimal(input.qty);
+    const candidates=[price];
+    if(qty>0n&&rub*SCALE%qty===0n)candidates.push(original-rub*SCALE/qty);
+    const verified=[...new Set(candidates.filter(agrees))];
+    if(verified.length!==1)fail('PRICE_BASIS','Не удалось однозначно подтвердить базу маржи сокращённой выгрузки. Проверьте цену, закупку и скидку');
+    net=verified[0];
+    return {offset:price-net,mode:'verified-short'};
+  }
   // Source margin is shown to two decimals. Compare with a 0.01 percentage-point tolerance.
   if (hasMargin) {
     const reported = decimal(input.sourceMargin);

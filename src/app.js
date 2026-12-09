@@ -1,9 +1,9 @@
-import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.7';
-import { LIMITS, readWorkbook } from './import.js?v=0.3.7';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.7';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.7';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.7';
-import { exportFilename } from './naming.js?v=0.3.7';
+import { calculate, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.8';
+import { LIMITS, readWorkbook } from './import.js?v=0.3.8';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.8';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.8';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.8';
+import { exportFilename } from './naming.js?v=0.3.8';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -195,7 +195,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.7', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.8', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -289,6 +289,7 @@ function renderErrors() {
   $('error-count').textContent = `Найдено ${errors.length}; показано ${Math.min(errors.length, 100)}. Полный список доступен в диагностике.`;
   $('row-errors').classList.remove('hidden');
 }
+function rowValues(x){return [x.code,x.price,x.priceOffset,x.belowTarget?'— (нужно '+x.requiredPrice+' ₽)':String(x.final),pct(x.currentMargin),x.belowTarget?'—':pct(x.finalMargin),x.effectiveTarget+'%',x.reason];}
 function renderTable() {
   empty('tbody');
   const search = $('search').value.toLocaleLowerCase('ru-RU');
@@ -297,7 +298,7 @@ function renderTable() {
   for (const x of rows.slice(0, 500)) {
     const tr = document.createElement('tr');
     if (x.belowTarget) tr.className = 'risk';
-    for (const value of [x.code, x.price, x.priceOffset, x.belowTarget ? '— (нужно ' + x.requiredPrice + ' ₽)' : String(x.final), pct(x.currentMargin), x.belowTarget ? '—' : pct(x.finalMargin), x.effectiveTarget + '%', x.reason]) {
+    for (const value of rowValues(x)) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     $('tbody').append(tr);
@@ -355,32 +356,45 @@ function runScenarios() {
     $('scenario-status').textContent='Сравнение всего заказа: исключённые товары остаются по исходной цене. Применение сценария не запускает автоскачивание.';
   }catch(e){$('scenario-status').textContent=e.message;}
 }
+function batchNode(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
+function batchButton(text,fn,cls='btn ghost'){const el=batchNode('button',text,cls);el.type='button';el.addEventListener('click',fn);return el;}
+function batchTable(headers){const wrap=batchNode('div',undefined,'tablewrap');const table=batchNode('table'),head=batchNode('thead'),tr=batchNode('tr'),body=batchNode('tbody');for(const h of headers)tr.append(batchNode('th',h));head.append(tr);table.append(head,body);wrap.append(table);return {wrap,body};}
+function batchRow(body,values,risk=false){const tr=batchNode('tr');if(risk)tr.className='risk';for(const v of values)tr.append(batchNode('td',v));body.append(tr);return tr;}
+function batchDetails(item){
+ const details=batchNode('details',undefined,'batch-result');details.open=item.open!==false;details.addEventListener('toggle',()=>{item.open=details.open;});
+ const title=batchNode('summary',item.name+' · '+item.status);details.append(title);
+ const s=item.state,m=orderMetrics(s),summary=batchNode('div',undefined,'summary'),metrics=batchNode('div',undefined,'metrics');
+ summary.append(batchNode('h3','Итоговые показатели экспортируемых позиций'));
+ for(const [label,value] of [['Сумма заказа',money(s.summary.sum)],['Себестоимость',money(s.summary.cost)],['Прибыль',money(s.summary.profit)],['Маржинальность',pct(s.summary.margin)]]){const metric=batchNode('div',undefined,'metric');metric.append(batchNode('small',label),batchNode('strong',value));metrics.append(metric);}summary.append(metrics);
+ const whole=batchNode('div',undefined,'whole-card');whole.append(batchNode('strong','Весь заказ'),batchNode('p','До: '+money(m.before)+' · После: '+money(m.after)+' · Скидка: '+money(m.discount)+' · Маржа: '+(m.margin===null?'—':pct(m.margin))));
+ const notice=batchNode('div','Исключено по порогу: '+m.excluded+'. Защищённые бренды: минимум 20%. Повышение цены запрещено. '+(s.warnings||[]).map(w=>w.reason).slice(0,30).join('; '),'notice');
+ const controls=batchNode('div',undefined,'actions'),search=batchNode('input'),risk=batchNode('input'),riskLabel=batchNode('label',' Только исключённые позиции');search.type='search';search.placeholder='Поиск по коду товара';risk.type='checkbox';riskLabel.prepend(risk);controls.append(search,riskLabel);
+ const count=batchNode('p');const table=batchTable(['Код товара','Цена до','Поправка цены, ₽','Цена итог / требуемая','Маржа до (%)','Маржа итог (%)','Порог маржи','Статус']);
+ function rows(){table.body.replaceChildren();const filtered=s.out.filter(x=>x.code.toLowerCase().includes(search.value.toLowerCase())&&(!risk.checked||x.belowTarget));for(const x of filtered.slice(0,500))batchRow(table.body,rowValues(x),x.belowTarget);count.textContent='Найдено '+filtered.length+'; показано '+Math.min(500,filtered.length)+'. В экспорт: '+m.eligible+'.';}
+ search.addEventListener('input',rows);risk.addEventListener('change',rows);rows();
+ const actions=batchNode('div',undefined,'actions bottom-export'),status=batchNode('p','', 'muted'),review=needsReview(s),check=batchNode('input');check.type='checkbox';check.checked=item.approved??$('auto-approve').checked;
+ const approval=batchNode('label',' Подтвердить предупреждения');approval.prepend(check);
+ const perform=fn=>()=>{try{if(review&&!check.checked)throw new Error('Подтвердите предупреждения');fn();}catch(e){status.textContent=e.message;}};
+ const download=batchButton('Excel',perform(()=>{window.XLSX.writeFile(resultBook(window.XLSX,s),outputName(s));status.textContent='Запрошено скачивание Excel.';}),'btn cyan');
+ const copy=batchButton('Копировать в буфер',perform(()=>{void navigator.clipboard.writeText(clipboard(s)).then(()=>{status.textContent='Результат скопирован.';}).catch(e=>{status.textContent=e.message;});}));
+ const csvButton=batchButton('Скачать CSV',perform(()=>save(csv(s),'text/csv;charset=utf-8',outputName(s,'csv'))));
+ const full=batchButton('Все строки',perform(()=>window.XLSX.writeFile(fullOrderBook(window.XLSX,s),outputName(s,'full'))));
+ let allowFull=false;if(m.excluded){try{fullOrderData(s);allowFull=true;}catch(e){full.title=e.message;}}
+ function sync(){item.approved=check.checked;const blocked=review&&!check.checked;for(const button of [download,copy,csvButton])button.disabled=!m.eligible||blocked;full.disabled=!allowFull||blocked;}
+ check.addEventListener('change',sync);sync();if(review)actions.append(approval);actions.append(download,copy,csvButton);if(m.excluded)actions.append(full);
+ const scenario=batchNode('details'),scenarioTitle=batchNode('summary','Сравнение сценариев маржинальности'),targets=batchNode('input'),scenarioStatus=batchNode('p'),st=batchTable(['Цель','Заказ','Разница с текущей ценой','Скидка','Прибыль','Маржа','В экспорт','Действие']);
+ targets.type='text';targets.value=scenarioPresets(s.target).join(' ');const compare=batchButton('Сравнить',()=>{try{st.body.replaceChildren();for(const r of compareScenarios(s,targets.value.split(/[;\s]+/).filter(Boolean).map(t=>t.replace(',','.')))){const diff=discountAmount(m.after,r.after);const delta=diff==='0'?'0 ₽':diff.startsWith('-')?'+'+money(diff.slice(1)):'−'+money(diff);const tr=batchRow(st.body,[r.target+'%',money(r.after),delta,money(r.discount),money(r.profit),r.margin===null?'—':pct(r.margin),r.eligible+'/'+r.count]);const td=batchNode('td');td.append(batchButton('Применить',()=>{try{const next=calculate(s.out,r.target,{file:s.file,sheet:s.sheet,warnings:s.warnings||[]});assertBatch(next);item.state=next;item.approved=false;item.status='Готово · цель '+next.target+'%';renderBatch();}catch(e){scenarioStatus.textContent=e.message;}}));tr.append(td);}scenarioStatus.textContent='Сравнение не меняет исходный расчёт.';}catch(e){scenarioStatus.textContent=e.message;}});
+ scenario.append(scenarioTitle,targets,compare,scenarioStatus,st.wrap);
+ details.append(notice,controls,count,table.wrap,summary,whole,scenario,actions,status);return details;
+}
+function assertBatch(s){if(s.errors.length)throw new Error('Ошибка расчёта: '+s.errors[0].reason);orderMetrics(s);}
 function renderBatch(){
-  empty('batch-list');
-  batchItems.forEach(item=>{
-    const row=document.createElement('div');row.className='history-item';
-    const info=document.createElement('div'), title=document.createElement('strong'), desc=document.createElement('p');
-    title.textContent=item.name;desc.textContent=item.status;info.append(title,desc);row.append(info);
-    if(item.state){
-      const actions=document.createElement('div');actions.className='actions';
-      const review=needsReview(item.state);
-      const check=document.createElement('input');check.type='checkbox';check.checked=$('auto-approve').checked;
-      const label=document.createElement('label');label.append(check,document.createTextNode(' Подтвердить предупреждения'));
-      const download=document.createElement('button');download.className='btn ghost';download.type='button';download.textContent='Excel';
-      const sync=()=>{download.disabled=!item.state.out.some(r=>!r.belowTarget)||(review&&!check.checked);};
-      check.addEventListener('change',sync);sync();
-      download.addEventListener('click',()=>{
-        try{
-          if(review&&!check.checked) throw new Error('Подтвердите предупреждения.');
-          const book=resultBook(window.XLSX,item.state);
-          window.XLSX.writeFile(book,outputName(item.state));
-        }catch(e){desc.textContent='Ошибка экспорта: '+e.message;}
-      });
-      if(review) actions.append(label);
-      actions.append(download);row.append(actions);
-    }
-    $('batch-list').append(row);
-  });
+ empty('batch-list');
+ for(const item of batchItems){
+  const row=batchNode('div',undefined,'history-item');
+  if(item.state){row.append(batchDetails(item));}else{const info=batchNode('div');info.append(batchNode('strong',item.name),batchNode('p',item.status));row.append(info);}
+  $('batch-list').append(row);
+ }
 }
 async function runBatch(){
   if(batchBusy||busy||worker||!window.XLSX)return;

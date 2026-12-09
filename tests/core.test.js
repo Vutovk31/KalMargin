@@ -113,3 +113,9 @@ test('expanded protected brand list and exact price floors',()=>{
  assert.equal(calculateRow({code:'other',qty:1,price:200,cost:93.42,name:'ATLETIC tool'},'15').effectiveTarget,'15');
  const offset=calculateRow({code:'k',qty:1,price:150.18,cost:93.42,brand:'KENDO',originalPrice:150,discountRub:0,discountPct:0},'15');assert.equal(offset.final,117);assert.ok(offset.finalMargin>=20);
 });
+
+test('shortened price basis uses independently verified margin, not silent fallback',()=>{
+ const r=calculateRow({code:'s',qty:2,price:150,cost:90,originalPrice:200,discountRub:0,sourceMargin:40},'15');assert.equal(r.basisMode,'verified-short');assert.equal(r.priceOffset,'0');assert.equal(r.final,106);
+ assert.throws(()=>calculateRow({code:'s',qty:2,price:150,cost:90,originalPrice:200,discountRub:0},'15'),/исходная маржа/);
+ assert.throws(()=>calculateRow({code:'s',qty:2,price:150,cost:90,originalPrice:200,discountRub:0,sourceMargin:12},'15'),/однозначно/);
+});

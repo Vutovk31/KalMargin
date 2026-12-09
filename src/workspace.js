@@ -1,4 +1,4 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.7';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.8';
 const S=1000000n;
 export const MIN_WORKSPACE_TARGET='10';
 // UI policy only; stable calculation primitives remain unchanged.
@@ -40,7 +40,7 @@ export function compareScenarios(state, targets) {
 export function batchState(imported,target,file) {
   workspaceTarget(target);
   if(!imported.records) throw new Error('Несколько листов: обработайте файл отдельно в калькуляторе.');
-  const state=calculate(imported.records,target,{file,sheet:imported.sheet,warnings:imported.warnings||[]});
+  const state=calculate(imported.records,target,{file,sheet:imported.sheet,warnings:[...(imported.warnings||[])]});
   state.errors.push(...(imported.errors||[]));
   if(!state.out.length&&!state.errors.length) state.errors.push({errorCode:'EMPTY',reason:'Нет строк с товарами'});
   if(state.errors.length) throw new Error('Ошибок: '+state.errors.length+'. '+state.errors[0].reason);
