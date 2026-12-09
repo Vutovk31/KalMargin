@@ -1,8 +1,9 @@
+import { kopeckWorkbook, fixtureKopecks } from './kopeck-fixtures.js';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { XLSX } from '../../scripts/xlsx.js';
 async function upload(page, name = 'synthetic-order.xlsx') {
-  await page.locator('#file').setInputFiles('fixtures/' + name);
+  await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/' + name));
   await page.locator('#calc').click();
 }
 async function download(page, selector) {
@@ -109,7 +110,7 @@ test('malicious-looking SKU and sheet name are rendered only as text', async ({ 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], [code, 1, 100, 50]]), '<img src=x onerror=alert(1)>');
   await page.goto('/');
-  await page.locator('#file').setInputFiles({ name: 'safe.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'safe.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   await expect(page.locator('#tbody')).toContainText(code);
   await expect(page.locator('#results svg, #results img')).toHaveCount(0);
@@ -133,7 +134,7 @@ test('10,000-row workbook has bounded table rendering and full integer export', 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'], ...Array.from({ length: 10000 }, (_, i) => ['sku-' + i, 1.5, 650.55, 495.123456])]), 'Large');
   await page.goto('/');
-  await page.locator('#file').setInputFiles({ name: 'large.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'large.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   const started = Date.now();
   await page.locator('#calc').click();
   await expect(page.locator('#results')).toBeVisible({ timeout: 20000 });
@@ -153,7 +154,7 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
     ['inforce-floor', 1, 1253, 556.87, 'Inforce tool']
   ]), 'Order');
   await page.goto('/');
-  await page.locator('#file').setInputFiles({ name: 'brand-rules.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'brand-rules.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   await expect(page.locator('#tbody tr')).toHaveCount(3);
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1307');
@@ -181,7 +182,7 @@ test('duplicate SKU requires confirmation before automatic export; new target cl
     ['dup', 1, 100, 50], ['dup', 2, 100, 50]
   ]), 'Order');
   await page.goto('/');
-  await page.locator('#file').setInputFiles({ name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   await expect(page.locator('#results')).toBeVisible();
   await expect(page.locator('#accept-risk')).toBeVisible();
@@ -203,7 +204,7 @@ test('persistent export preferences survive reload/reset; disabling approval res
     ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара'],
     ['dup', 1, 100, 50], ['dup', 2, 100, 50]
   ]), 'Order');
-  const file = { name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) };
+  const file = { name: 'dup.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) };
   await page.goto('/');
   await expect(page.locator('#auto-download')).toBeChecked();
   await expect(page.locator('#auto-approve')).not.toBeChecked();
@@ -250,7 +251,7 @@ test('legacy saved reserve and price-only settings are ignored; fifty exact-thre
   await expect(page.locator('#reserve')).toHaveCount(0);
   await expect(page.locator('#price-only')).toHaveCount(0);
   await expect(page.locator('#auto-approve')).toBeChecked();
-  await page.locator('#file').setInputFiles({ name: 'boundary.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'boundary.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   const pending = page.waitForEvent('download');
   await page.locator('#calc').click();
   const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
@@ -297,7 +298,7 @@ test('order price basis is used automatically and standard export remains intact
   ]), 'Order');
   await page.goto('/');
   const pending = page.waitForEvent('download');
-  await page.locator('#file').setInputFiles({ name: 'basis.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'basis.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
   expect(output.Sheets['Результат'].B2.v).toBe(507);
@@ -310,7 +311,7 @@ test('manual full-order retry keeps excluded prices and standard export stays un
   await page.locator('#target').fill('16');
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара'],['a',2,200,100],['b',1,100,90]]), 'Order');
-  await page.locator('#file').setInputFiles({ name: 'partial.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) });
+  await page.locator('#file').setInputFiles({ name: 'partial.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(kopeckWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   const pending = page.waitForEvent('download');
   await page.locator('#calc').click();
   const normal = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
@@ -325,7 +326,7 @@ test('manual full-order retry keeps excluded prices and standard export stays un
 
 test('KENDO and expanded protected brands export whole rubles or are excluded',async({page})=>{
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],['33174768',30,111.18,93.42,'KENDO 45107'],['k2',1,200,93.42,'KENDO tool'],['g',1,200,93.42,'Grizzly tool'],['r',1,200,93.42,'RYOBI tool'],['a',1,200,93.42,'AEG tool'],['key',1,200,93.42,'KEYANG tool'],['at',1,200,93.42,'Атлет tool'],['ordinary',1,200,93.42,'Other']]),'Order');
- await page.goto('/');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles({name:'brands.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xlsx'}))});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await page.goto('/');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles({name:'brands.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(XLSX.write(kopeckWorkbook(wb),{type:'buffer',bookType:'xlsx'}))});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  await expect(page.locator('#tbody tr').first().locator('td').nth(6)).toHaveText('20%');await expect(page.locator('#full-order')).toBeDisabled();
  const out=XLSX.read(await download(page,'#download'),{type:'buffer'}).Sheets['Результат'];expect(out['!ref']).toBe('A1:C8');for(let r=2;r<=7;r++){expect(out['B'+r].v).toBe(117);expect(out['C'+r].v).toBeGreaterThanOrEqual(.2);}expect(out.B8.v).toBe(110);
 });
