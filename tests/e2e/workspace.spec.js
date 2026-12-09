@@ -81,3 +81,7 @@ test('batch shows independent full results and identical export to single',async
 test('standalone HTML processes Excel without external assets',async({page})=>{
  const failures=[];page.on('pageerror',e=>failures.push(e.message));await page.goto('/KalMargin.html');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(failures).toEqual([]);
 });
+
+test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Автономный HTML');expect(html).toContain('v0.3.8');expect(html).not.toContain('<script src=');
+});

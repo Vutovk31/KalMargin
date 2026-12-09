@@ -87,3 +87,5 @@ Excel and CSV outputs use KalMargin_<order number> based on a unique order numbe
 Full per-order batch result tables, financial metrics, scenario comparisons, Excel/CSV/clipboard. Same shared core and row presentation. For inconsistent original-price fields, recover only when independently reported margin confirms one unambiguous candidate. Unknown/ambiguous bases remain blocked. Old history needs source reimport due to rule change. Actual three reported XLS files unavailable.
 
 Standalone HTML: KalMargin.html embeds the exact application and local XLSX library, plus a Blob worker. Open directly or via Pages. Local browser security policies may restrict workers/clipboard/storage; existing small-file fallback applies.
+
+Online download: a dedicated Local version block beneath the sidebar navigation downloads KalMargin.html (one self-contained file); the offline page instead displays its local-version status.
