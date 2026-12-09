@@ -1,10 +1,11 @@
+import { kopeckWorkbook, fixtureKopecks } from './kopeck-fixtures.js';
 import {pathToFileURL} from 'node:url';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {XLSX} from '../../scripts/xlsx.js';
 test('scenario preview leaves original export intact and apply is manual',async({page})=>{
  await page.goto('/');await page.locator('#auto-download').uncheck();
- await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();
+ await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));await page.locator('#calc').click();
  await expect(page.locator('#results')).toBeVisible();
  const read=async()=>{const p=page.waitForEvent('download');await page.locator('#download').click();return readFile(await(await p).path());};
  const before=await read();
@@ -18,7 +19,7 @@ test('scenario preview leaves original export intact and apply is manual',async(
 test('batch processes files separately, keeps good file when bad one fails',async({page})=>{
  await page.goto('/');
  await page.locator('#nav-mass').click();
- await page.locator('#batch-files').setInputFiles(['fixtures/synthetic-order.xlsx','fixtures/synthetic-invalid.xlsx']);
+ await page.locator('#batch-files').setInputFiles(await Promise.all(['fixtures/synthetic-order.xlsx','fixtures/synthetic-invalid.xlsx'].map(fixtureKopecks)));
  await page.locator('#batch-run').click();
  await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 2');
  await expect(page.locator('#batch-list .history-item')).toHaveCount(2);
@@ -31,7 +32,7 @@ test('batch processes files separately, keeps good file when bad one fails',asyn
 test('classic design and ten percent lower bound in calculator and scenarios',async({page})=>{
  await page.goto('/');await expect(page.locator('header h1')).toContainText('Калькулятор маржинальности');
  await expect(page.locator('#target')).toHaveAttribute('min','10');
- await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');
+ await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));
  await page.locator('#target').fill('9.99');await page.locator('#calc').click();await expect(page.locator('#error')).toContainText('10%');await expect(page.locator('#download')).toBeDisabled();
  await page.locator('#target').fill('10');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  await page.locator('#scenario-details summary').click();await page.locator('#scenario-presets').click();await expect(page.locator('#scenario-body tr')).toHaveCount(3);
@@ -42,7 +43,7 @@ test('bottom Excel and clipboard mirror top exports and disable together',async(
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/');await page.locator('#auto-download').uncheck();
  expect(await page.evaluate(()=>window.getComputedStyle(document.body,'::before').animationName)).toBe('none');
- await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  const read=async(id)=>{const p=page.waitForEvent('download');await page.locator(id).click();return readFile(await(await p).path());};
  expect((await read('#download-bottom')).equals(await read('#download'))).toBe(true);
  await page.locator('#copy').click();const top=await page.evaluate(()=>navigator.clipboard.readText());await page.locator('#copy-bottom').click();
@@ -53,7 +54,7 @@ test('bottom Excel and clipboard mirror top exports and disable together',async(
 test('navigation shows one view, preserves active calculation and supports narrow screens',async({page})=>{
  await page.goto('/');await expect(page.locator('#nav-single')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#calculator')).toBeVisible();await expect(page.locator('#batch')).toBeHidden();await expect(page.locator('#view-history')).toBeHidden();
- await page.locator('#auto-download').uncheck();await page.locator('#target').fill('16');await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await page.locator('#auto-download').uncheck();await page.locator('#target').fill('16');await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  const total=await page.locator('#sum').textContent();
  await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await expect(page.locator('#results')).toBeHidden();await expect(page.locator('#nav-mass')).toHaveAttribute('aria-pressed','true');
  await page.locator('#nav-history').click();await expect(page.locator('#history-details')).toHaveJSProperty('open',true);await expect(page.locator('#batch')).toBeHidden();
@@ -63,7 +64,7 @@ test('navigation shows one view, preserves active calculation and supports narro
 
 test('named orders use their order number for all exports; anonymous exports increment',async({page})=>{
  await page.goto('/');await page.locator('#auto-download').uncheck();
- const buffer=await readFile('fixtures/synthetic-order.xlsx');
+ const buffer=(await fixtureKopecks('fixtures/synthetic-order.xlsx')).buffer;
  const upload=async(name)=>{await page.locator('#file').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();};
  const name=async(id)=>{const pending=page.waitForEvent('download');await page.locator(id).click();return (await pending).suggestedFilename();};
  await upload('Товарная_часть_заказа_2612-131601-22316 (1).xlsx');
@@ -74,28 +75,28 @@ test('named orders use their order number for all exports; anonymous exports inc
 });
 
 test('batch shows independent full results and identical export to single',async({page})=>{
- await page.goto('/');await page.locator('#auto-download').uncheck();const buffer=await readFile('fixtures/synthetic-order.xlsx');const payload=name=>({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ await page.goto('/');await page.locator('#auto-download').uncheck();const buffer=(await fixtureKopecks('fixtures/synthetic-order.xlsx')).buffer;const payload=name=>({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
  await page.locator('#file').setInputFiles(payload('order1.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();const pending=page.waitForEvent('download');await page.locator('#download').click();const single=await readFile(await(await pending).path());
  await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles([payload('order1.xlsx'),payload('order2.xlsx')]);await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-list .batch-result')).toHaveCount(2);await expect(page.locator('#batch-list .batch-result .metrics')).toHaveCount(2);const result=page.waitForEvent('download');await page.locator('#batch-list').getByRole('button',{name:'Excel',exact:true}).first().click();expect((await readFile(await(await result).path())).equals(single)).toBe(true);
 });
 
 test('standalone HTML processes Excel without external assets',async({page})=>{
- const failures=[];page.on('pageerror',e=>failures.push(e.message));await page.goto('/KalMargin.html');expect(failures).toEqual([]);await expect(page.locator('#status')).toContainText('модуль Excel готов');await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();await page.locator('#nav-single').click();await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(failures).toEqual([]);
+ const failures=[];page.on('pageerror',e=>failures.push(e.message));await page.goto('/KalMargin.html');expect(failures).toEqual([]);await expect(page.locator('#status')).toContainText('модуль Excel готов');await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();await page.locator('#nav-single').click();await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(failures).toEqual([]);
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.11');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.13');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
  await page.goto('/');await page.locator('#nav-mass').click();await page.locator('#batch-auto-download').check();await page.locator('#batch-auto-approve').check();
- const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Цена без скидки','Скидка руб','Название товара'],['k',1,150,90,200,0,'KENDO']]),'Order');const buffer=Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xls'}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Цена без скидки','Скидка руб','Название товара'],['k',1,150,90,200,0,'KENDO']]),'Order');const buffer=Buffer.from(XLSX.write(kopeckWorkbook(wb),{type:'buffer',bookType:'xls'}));
  await page.locator('#batch-files').setInputFiles({name:'Сокращенная_товарная_часть_заказа_2612-150681-59250.xls',mimeType:'application/octet-stream',buffer});await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 1');await expect(page.locator('#batch-download')).toBeDisabled();
  const pending=page.waitForEvent('download');await page.locator('#batch-short-approve').check();expect((await pending).suggestedFilename()).toBe('KalMargin_2612-150681-59250.xlsx');await expect(page.locator('#batch-download')).toBeEnabled();
 });
 
 test('downloaded local file works with network offline and navigation',async({page,context})=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.setOffline(true);await page.goto(pathToFileURL(process.cwd()+'/dist/KalMargin.html').href);expect(errors).toEqual([]);await expect(page.locator('#status')).toContainText('модуль Excel готов');await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await page.locator('#batch-files').setInputFiles(['fixtures/synthetic-order.xlsx','fixtures/synthetic-order.xls']);await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-download')).toBeEnabled();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();await page.locator('#nav-single').click();await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles('fixtures/synthetic-order.xlsx');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(errors).toEqual([]);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.setOffline(true);await page.goto(pathToFileURL(process.cwd()+'/dist/KalMargin.html').href);expect(errors).toEqual([]);await expect(page.locator('#status')).toContainText('модуль Excel готов');await page.locator('#nav-mass').click();await expect(page.locator('#batch')).toBeVisible();await page.locator('#batch-files').setInputFiles(await Promise.all(['fixtures/synthetic-order.xlsx','fixtures/synthetic-order.xls'].map(fixtureKopecks)));await page.locator('#batch-run').click();await expect(page.locator('#batch-status')).toContainText('Готово: 2 из 2');await expect(page.locator('#batch-download')).toBeEnabled();await page.locator('#nav-history').click();await expect(page.locator('#history-enabled')).toBeVisible();await page.locator('#nav-single').click();await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();await expect(page.locator('#download')).toBeEnabled();expect(errors).toEqual([]);
 });
 
 test('quick export hint shows once, can be dismissed, leaves preferences unchanged',async({page})=>{
