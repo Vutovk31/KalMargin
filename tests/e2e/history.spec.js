@@ -1,4 +1,4 @@
-import { fixtureKopecks } from './kopeck-fixtures.js';
+import { fixtureRub } from './kopeck-fixtures.js';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { XLSX } from '../../scripts/xlsx.js';
@@ -8,7 +8,7 @@ test('history opt-in, restore, exact Excel compatibility, opt-out and target per
   await expect(page.locator('#history-enabled')).not.toBeChecked();
   await page.locator('#nav-single').click();
   await page.locator('#target').fill('16');
-  await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));
+  await page.locator('#file').setInputFiles(await fixtureRub('fixtures/synthetic-order.xlsx'));
   const first = page.waitForEvent('download');
   await page.locator('#calc').click();
   await first;
@@ -48,7 +48,7 @@ test('history storage failure never prevents ordinary export', async ({page}) =>
   await page.locator('#nav-history').click();
   await page.locator('#history-enabled').check();
   await page.locator('#nav-single').click();
-  await page.locator('#file').setInputFiles(await fixtureKopecks('fixtures/synthetic-order.xlsx'));
+  await page.locator('#file').setInputFiles(await fixtureRub('fixtures/synthetic-order.xlsx'));
   const pending=page.waitForEvent('download');
   await page.locator('#calc').click();
   await pending;

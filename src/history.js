@@ -1,5 +1,5 @@
-import { extractOrderNumber } from './naming.js?v=0.3.13';
-import { calculate, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.13';
+import { extractOrderNumber } from './naming.js?v=0.3.15';
+import { calculate, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.15';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
@@ -7,7 +7,7 @@ const DB = 'kalmargin-history-v1';
 const STORE = 'history';
 const KEY = 'entries';
 const bytes = value => JSON.stringify(value).length * 2;
-const fields = ['code', 'sourceRow', 'price', 'cost', 'qty', 'originalPrice', 'discountRub', 'discountPct', 'sourceMargin', 'shortened'];
+const fields = ['code', 'sourceRow', 'price', 'cost', 'qty', 'originalPrice', 'discountRub', 'discountPct', 'sourceMargin', 'shortened', 'vmt'];
 export function makeEntry(state, now = Date.now()) {
   assertExport(state);
   const records = state.out.map(row => {

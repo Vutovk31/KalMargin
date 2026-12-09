@@ -1,5 +1,5 @@
-export const VERSION = '0.3.13';
-export const RULES = 'whole-ruble-price-offset-brand-floor-v11-fixed-kopecks';
+export const VERSION = '0.3.15';
+export const RULES = 'whole-ruble-price-offset-brand-floor-v13-plus-one';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
 const LIMIT = 1000000000000n * SCALE;
@@ -48,6 +48,7 @@ const brandAliases=Object.freeze({GIGANT:'GIGANT','ГИГАНТ':'GIGANT',INFORC
 const brandPattern=/(?:^|[^\p{L}\p{N}])(GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?=$|[^\p{L}\p{N}])/iu;
 // SKU verified against the public KENDO product card (45107).
 export function protectedBrand(input){
+  if (/^(?:да|yes|true|1|вмт|vmt)$/i.test(String(input.vmt??'').trim())) return 'VMT';
   if(String(input.code??'').trim()==='33174768')return 'KENDO';
   if(['19604898','19603848'].includes(String(input.code??'').trim()))return 'GIGANT';
   for(const value of [input.brand,input.name]){
@@ -120,7 +121,7 @@ export function calculateRow(input, target) {
   const divisor = denominator * SCALE;
   const required = (numerator + divisor - 1n) / divisor;
   const positiveNet = offset / SCALE + 1n;
-  const minimum = required < positiveNet ? positiveNet : required;
+  const minimum = (required < positiveNet ? positiveNet : required) + 1n;
   const final = Number(minimum > cap ? cap : minimum);
   if (!validPrice(final)) fail('PRICE', 'Недопустимая итоговая цена');
   const netFinal = BigInt(final) * SCALE - offset;
@@ -130,7 +131,7 @@ export function calculateRow(input, target) {
     currentMargin: Number(price - offset - cost) / Number(price - offset) * 100,
     finalMargin: netFinal > 0n ? Number(netFinal - cost) / Number(netFinal) * 100 : null,
     effectiveTarget: exact(t), requiredPrice: minimum.toString(), changed: BigInt(final) * SCALE !== price, belowTarget,
-    reason: belowTarget ? `Не выгружается: для ${exact(t)}% нужна цена ${minimum} ₽, выше исходной ${exact(price)} ₽` : `OK · порог ${exact(t)}%` };
+    reason: belowTarget ? `Не выгружается: для ${exact(t)}% нужна цена ${minimum} ₽, с учётом +1 ₽, выше исходной ${exact(price)} ₽` : `OK · порог ${exact(t)}% · запас +1 ₽` };
 }
 export function calculate(records, target, metadata = {}) {
   targetValue(target);

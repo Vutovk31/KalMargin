@@ -13,7 +13,7 @@ test('minimized history restores equivalent results and duplicate warnings', () 
   assert.deepEqual(restored.out.map(r=>r.final), s.out.map(r=>r.final));
   assert.deepEqual(restored.summary,s.summary);
   assert.equal(restored.warnings.length,1);
-  assert.equal(e.summary.discount,'1497');
+  assert.equal(e.summary.discount,'1494');
   assert.throws(()=>restoreEntry({...e,rules:'old'}),/устарела/);
   assert.throws(()=>restoreEntry({...e,summary:{...e.summary,sum:'0'}}),/не совпадают/);
 });

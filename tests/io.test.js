@@ -12,7 +12,7 @@ for (const ext of ['xls', 'xlsx']) test('real binary synthetic ' + ext + ' impor
   const state = calculate(imported.records, '15', imported);
   assert.equal(state.errors.length, 0);
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  for (let r = 2; r <= 3; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
+  for (let r = 2; r <= 2; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
   assert.equal(wb.Sheets['Результат'].A2.t, 's'); assert.equal(wb.Sheets['Результат'].A2.f, undefined);
   assert.ok(!csv(state).includes('SUM')); assert.ok(!clipboard(state).includes('loss'));
   for (const line of clipboard(state).split('\n').slice(1)) assert.match(line.split('\t')[1], /^[1-9]\d*$/);
@@ -83,7 +83,7 @@ test('brand names survive workbook import; all export channels exclude below-flo
   assert.equal(state.errors.length, 0);
   const output = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   const rows = XLSX.utils.sheet_to_json(output.Sheets['Результат'], { header: 1 });
-  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1307], ['explicit', 697], ['=safe', 59]]);
+  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1308], ['explicit', 698], ['=safe', 60]]);
   assert.match(csv(state), /'=safe/);
   for (const text of [csv(state), clipboard(state)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
   for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.2)); }
@@ -97,7 +97,7 @@ test('standard workbook restores three columns and summary; numeric integer pric
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   assert.deepEqual(Array.from(wb.SheetNames), ['Результат', 'Сводка']);
   assert.equal(wb.Sheets['Результат']['!ref'], 'A1:C2');
-  assert.equal(wb.Sheets['Результат'].B2.v, 5694);
+  assert.equal(wb.Sheets['Результат'].B2.v, 5695);
   assert.equal(wb.Sheets['Результат'].B2.t, 'n');
   assert.equal(wb.Sheets['Результат'].A2.v, '00123');
 });
@@ -113,7 +113,7 @@ test('standard order columns are imported; adjusted whole price survives actual 
   const s = calculate(imported.records, '15');
   assert.equal(s.errors.length, 0); assert.equal(s.out[1].priceOffset, '6');
   const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  assert.equal(output.Sheets['Результат'].B2.v, 507); assert.equal(output.Sheets['Результат'].B3.v, 507);
+  assert.equal(output.Sheets['Результат'].B2.v, 508); assert.equal(output.Sheets['Результат'].B3.v, 508);
   assert.equal(output.Sheets['Результат'].B2.t, 'n');
 });
 
@@ -124,30 +124,20 @@ test('legacy XLSX export schema stays fixed even when internal summary gains fie
   const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   assert.deepEqual(Array.from(output.SheetNames), ['Результат', 'Сводка']);
   assert.equal(output.Sheets['Результат']['!ref'], 'A1:C2');
-  assert.equal(output.Sheets['Результат'].B2.v, 507);
+  assert.equal(output.Sheets['Результат'].B2.v, 508);
   assert.equal(output.Sheets['Сводка']['!ref'], 'A1:B8');
   assert.deepEqual(Array.from(XLSX.utils.sheet_to_json(output.Sheets['Сводка'], { header: 1 }), r => r[0]), ['Показатель', 'Цель, %', 'sum', 'cost', 'profit', 'before', 'beforeProfit', 'margin']);
 });
 
-test('full order recovery uses the same legacy workbook schema and leaves excluded prices unchanged', () => {
-  const s = calculate([{ code: 'a', qty: 2, price: 200, cost: 100 }, { code: 'b', qty: 1, price: 100, cost: 90 }], '16');
-  const book = x => XLSX.read(XLSX.write(x, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  const normal = book(resultBook(XLSX, s)), full = book(fullOrderBook(XLSX, s));
-  assert.equal(normal.Sheets['Результат']['!ref'], 'A1:C2');
-  assert.deepEqual(Array.from(full.SheetNames), Array.from(normal.SheetNames));
-  assert.equal(full.Sheets['Результат']['!ref'], 'A1:C3');
-  assert.equal(full.Sheets['Результат'].B2.v, 120);
-  assert.equal(full.Sheets['Результат'].B3.v, 100);
-  assert.equal(full.Sheets['Результат'].B3.t, 'n');
-  assert.equal(full.Sheets['Результат'].C3.v, 0.1);
-  assert.equal(full.Sheets['Сводка']['!ref'], 'A1:B8');
-  assert.equal(fullOrderData(s).summary.sum, '340');
-  assert.throws(() => fullOrderBook(XLSX, calculate([{ code: 'a', qty: 1, price: 100.25, cost: 90 }, { code: 'b', qty: 1, price: 200, cost: 100 }], '16')), /копейки/);
-  assert.throws(() => fullOrderBook(XLSX, calculate([{ code: 'a', qty: 1, price: 100, cost: 90 }, { code: 'a', qty: 1, price: 200, cost: 100 }], '16')), /разные цены/);
+test('full order recovery cannot bypass threshold or buffer', () => {
+  const state=calculate([{code:'a',qty:2,price:200,cost:100},{code:'b',qty:1,price:100,cost:90}],'16');
+  assert.equal(resultBook(XLSX,state).Sheets['Результат'].B2.v,121);
+  assert.throws(()=>fullOrderBook(XLSX,state),/Полная выгрузка заблокирована/);
+  assert.throws(()=>fullOrderData(state),/Полная выгрузка заблокирована/);
 });
 
 test('protected excluded rows are blocked even in manual full-order export',()=>{
  const s=calculate([{code:'k',qty:1,price:111,cost:94,brand:'KENDO'},{code:'ordinary',qty:1,price:200,cost:100}],'15');
- assert.throws(()=>fullOrderData(s),/защищённый бренд/);
+ assert.throws(()=>fullOrderData(s),/Полная выгрузка заблокирована/);
  assert.equal(resultBook(XLSX,s).Sheets['Результат'].A2.v,'ordinary');
 });
