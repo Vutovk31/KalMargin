@@ -10,7 +10,14 @@ export function resultRows(state) {
   return [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [safeText(x.code), x.final, x.finalMargin])];
 }
 export function csv(state) { return '\uFEFF' + resultRows(state).map(r => r.map(quote).join(';')).join('\r\n'); }
-export function clipboard(state) { return resultRows(state).map(r => r.join('\t')).join('\n'); }
+export function clipboard(state, XLSX) {
+  // Use the same formatted result sheet as the downloaded Excel workbook.
+  const sheet = resultBook(XLSX, state).Sheets['Результат'];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false });
+  return rows.map((row, r) => row.map((value, c) =>
+    c === 0 ? safeText(value) : r > 0 && c === 2 ? String(value).replace('.', ',') : String(value ?? '')
+  ).join('\t')).join('\n');
+}
 function legacyWorkbook(XLSX, state, eligible) {
   const rows = [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [x.code, x.final, x.finalMargin / 100])];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
