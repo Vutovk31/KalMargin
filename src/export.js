@@ -65,7 +65,7 @@ export function fullOrderBook(XLSX, state) {
 }
 export function diagnostics(state, { commercial = false, filename = false } = {}) {
   if (!state) throw new Error('Нет отчёта');
-  if (commercial && state.out?.length) assertPriceRows(state.out, state.target);
+  if (commercial && state.out?.length) { if(state.discountRequest!==undefined) assertExport(state); else assertPriceRows(state.out, state.target); }
   return JSON.stringify({ version: state.version, rules: state.rules, time: state.time, sheet: commercial ? state.sheet : undefined,
     file: filename ? state.file : undefined, target: commercial ? state.target : undefined,
     processed: state.out?.length || 0, rejected: state.errors?.length || 0,

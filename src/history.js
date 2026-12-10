@@ -1,5 +1,5 @@
 import { extractOrderNumber } from './naming.js?v=0.3.16';
-import { calculate, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.16';
+import { calculate, calculateAdditionalDiscount, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.16';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
@@ -17,7 +17,7 @@ export function makeEntry(state, now = Date.now()) {
   });
   const order = extractOrderNumber(state.file);
   const entry = { id: globalThis.crypto?.randomUUID?.() || String(now) + '-' + Math.random().toString(36).slice(2), created: now, version: VERSION, rules: RULES, order,
-    target: state.target, records,
+    target: state.target, ...(state.discountRequest!==undefined?{discountRequest:state.discountRequest}:{}), records,
     summary: { sum: state.summary.sum, before: state.summary.before, margin: state.summary.margin, discount: exact(decimalSum(state.summary.before) - decimalSum(state.summary.sum), 12) },
     count: state.out.length, eligible: state.out.filter(r => !r.belowTarget).length };
   if (bytes(entry) > HISTORY_BYTES) throw new Error('Расчёт слишком большой для истории (лимит 2 МБ). Excel доступен как обычно.');
@@ -44,7 +44,8 @@ export function prune(entries, now = Date.now()) {
 export function restoreEntry(entry, now = Date.now()) {
   if (!entry || entry.rules !== RULES || !Array.isArray(entry.records) || !entry.records.length || entry.records.length > 10000 || !prune([entry], now).length) throw new Error('Запись устарела или несовместима. Загрузите исходную товарную часть.');
   // Recalculate and revalidate; never trust stored output prices or summary values.
-  const state = calculate(entry.records, entry.target, { file: entry.order || 'Восстановленный расчёт', sheet: 'История', warnings: [] });
+  const meta={ file: entry.order || 'Восстановленный расчёт', sheet: 'История', warnings: [] };
+  const state = entry.discountRequest!==undefined?calculateAdditionalDiscount(entry.records,entry.target,entry.discountRequest,meta):calculate(entry.records,entry.target,meta);
   const seen = new Set();
   for (const row of state.out) {
     if (seen.has(row.code)) state.warnings.push({ sourceRow: row.sourceRow, reason: 'Повторный код товара: ' + row.code });

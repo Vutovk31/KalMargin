@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { decimal, exact, calculateRow, calculate, assertExport, DEFAULT_TARGET, targetValue } from '../src/core.js';
+import { decimal, exact, calculateRow, calculate, calculateAdditionalDiscount, assertExport, DEFAULT_TARGET, targetValue } from '../src/core.js';
 const row = (price = '650.55', cost = '495.123456', qty = '1.5') => ({ code: '001', sourceRow: 2, price, cost, qty });
 test('default 15%; exact fractional cost, quantity and summaries', () => {
   assert.equal(DEFAULT_TARGET, '15');
@@ -125,4 +125,38 @@ test('shortened no-margin source is calculated with explicit assumption warning'
  const s=calculate([input],'15',{file:'Сокращенная_товарная_часть_заказа_2612-150681-59250.xls'});
  assert.equal(s.errors.length,0);assert.equal(s.out[0].final,114);assert.equal(s.out[0].effectiveTarget,'20');assert.equal(s.out[0].basisMode,'assumed-short');assert.equal(s.warnings[0].kind,'ASSUMED_SHORT');assertExport(s);
  assert.equal(calculate([input],'15',{file:'ordinary.xls'}).errors.length,1);
+});
+
+test('fixed ruble discount respects quantity, brand floor, buffer and request',()=>{
+ const s=calculateAdditionalDiscount([{code:'a',qty:2,price:200,cost:100},{code:'b',qty:1,price:200,cost:100,brand:'GIGANT'},{code:'c',qty:1,price:110,cost:100}],15,50);
+ assert.equal(s.discountSummary.applied,'50');
+ assert.equal(s.discountSummary.remaining,'0');
+ assert.equal(s.out[2].belowTarget,true);
+ assert.ok(s.out[1].final>=126);
+ assertExport(s);
+ const excessive=calculateAdditionalDiscount(s.out,15,1000);
+ assert.equal(excessive.discountSummary.applied,excessive.discountSummary.capacity);
+ assert.ok(Number(excessive.discountSummary.remaining)>0);
+ assertExport(excessive);
+ const damaged=structuredClone(s);damaged.out[0].final++;
+ assert.throws(()=>assertExport(damaged),/EXPORT|соответствует/);
+});
+test('fixed ruble discount leaves zero or unaffordable price steps unchanged',()=>{
+ const rows=[{code:'x',qty:3,price:200,cost:100}];
+ const s=calculateAdditionalDiscount(rows,15,2);
+ assert.equal(s.discountSummary.applied,'0');
+ assert.equal(s.discountSummary.remaining,'2');
+ assert.equal(s.out[0].discountUnchanged,true);
+ assertExport(s);
+ assert.throws(()=>calculateAdditionalDiscount(rows,15,-1));
+ assert.throws(()=>calculateAdditionalDiscount(rows,15,'0.001'));
+});
+test('duplicate SKU receives one common price, conflicting source prices stay unchanged',()=>{
+ const rows=[{code:'a',qty:1,price:200,cost:100},{code:'a',qty:2,price:200,cost:110},{code:'b',qty:1,price:200,cost:100},{code:'b',qty:1,price:201,cost:100}];
+ const s=calculateAdditionalDiscount(rows,15,30);
+ assert.equal(s.out[0].final,s.out[1].final);
+ assert.equal(s.discountSummary.applied,'30');
+ assert.equal(s.out[2].discountUnchanged,true);
+ assert.equal(s.out[3].discountUnchanged,true);
+ assertExport(s);
 });

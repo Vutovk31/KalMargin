@@ -155,6 +155,80 @@ export function calculate(records, target, metadata = {}) {
   return { ...metadata, warnings, version: VERSION, rules: RULES, time: new Date().toISOString(), target: exact(targetValue(target)), out, errors,
     summary: { sum: exact(sum, 12), cost: exact(cost, 12), profit: exact(netSum - cost, 12), before: exact(before, 12), beforeProfit: exact(before - offsetTotal - cost, 12), margin: netSum ? Number(netSum - cost) / Number(netSum) * 100 : 0, priceOffsetTotal: exact(offsetTotal, 12) } };
 }
+
+/** Distribute a total order discount in whole-ruble unit prices, without exceeding the budget. */
+export function calculateAdditionalDiscount(records, target, amount, metadata = {}) {
+  if (targetValue(target) < 10000000n) fail('TARGET', 'Минимальная маржа — 10%');
+  const requested = decimal(amount);
+  if (requested < 0n || requested % 10000n !== 0n) fail('DISCOUNT', 'Введите скидку от 0 ₽ с точностью до копейки');
+  const state = calculate(records, target, metadata);
+  const budget = requested * SCALE;
+  const groups = new Map();
+  for (const row of state.out) {
+    if (!groups.has(row.code)) groups.set(row.code, []);
+    groups.get(row.code).push(row);
+  }
+  const plans = [];
+  for (const rows of groups.values()) {
+    const original = decimal(rows[0].price);
+    const qty = rows.reduce((sum, row) => sum + decimal(row.qty), 0n);
+    const min = rows.reduce((m, row) => BigInt(row.requiredPrice) > m ? BigInt(row.requiredPrice) : m, 1n);
+    const top = (original - 1n) / SCALE;
+    const conflict = rows.some(row => decimal(row.price) !== original);
+    const capacity = conflict || rows.some(row => row.belowTarget) || min > top ? 0n : (original - min * SCALE) * qty;
+    plans.push({ rows, original, qty, min, top, capacity, used: 0n, final: null, conflict });
+  }
+  const available = plans.reduce((sum, plan) => sum + plan.capacity, 0n);
+  let remaining = budget;
+  function allocate(plan, allowance) {
+    if (!plan.capacity || allowance <= plan.used) return;
+    const lowerPrice = plan.original - allowance / plan.qty;
+    const rounded = lowerPrice <= 0n ? 0n : (lowerPrice + SCALE - 1n) / SCALE;
+    const final = rounded > plan.min ? rounded : plan.min;
+    if (final > plan.top) return;
+    const used = (plan.original - final * SCALE) * plan.qty;
+    if (used <= plan.used || used - plan.used > remaining) return;
+    remaining -= used - plan.used;
+    plan.used = used;
+    plan.final = Number(final);
+  }
+  if (available) {
+    const share = budget < available ? budget : available;
+    for (const plan of plans) allocate(plan, plan.capacity * share / available);
+    for (const plan of plans) allocate(plan, plan.used + remaining);
+  }
+  let sum = 0n, cost = 0n, before = 0n, offsetTotal = 0n;
+  for (const plan of plans) {
+    for (const row of plan.rows) {
+      if (plan.final === null) {
+        row.discountUnchanged = true;
+        row.changed = false;
+        row.belowTarget = true;
+        row.reason = plan.conflict ? 'Без изменения: повторный код с разными исходными ценами' : plan.capacity ? 'Без изменения: недостаточно бюджета для шага цены' : 'Без изменения: нет безопасного запаса скидки';
+        continue;
+      }
+      delete row.discountUnchanged;
+      const q = decimal(row.qty), offset = decimal(row.priceOffset);
+      row.final = plan.final;
+      row.belowTarget = false;
+      row.changed = true;
+      const net = BigInt(row.final) * SCALE - offset;
+      row.finalMargin = Number(net - decimal(row.cost)) / Number(net) * 100;
+      row.reason = 'OK · дополнительная скидка · порог ' + row.effectiveTarget + '% · запас +1 ₽';
+      sum += BigInt(row.final) * SCALE * q;
+      cost += decimal(row.cost) * q;
+      before += decimal(row.price) * q;
+      offsetTotal += offset * q;
+    }
+  }
+  const netSum = sum - offsetTotal;
+  const applied = budget - remaining;
+  return { ...state, discountRequest: exact(requested),
+    discountSummary: { requested: exact(budget,12), applied: exact(applied,12), remaining: exact(remaining,12), capacity: exact(available,12), available: exact(available-applied,12) },
+    summary: { sum: exact(sum,12), cost: exact(cost,12), profit: exact(netSum-cost,12), before: exact(before,12), beforeProfit: exact(before-offsetTotal-cost,12), margin: netSum ? Number(netSum-cost)/Number(netSum)*100 : 0, priceOffsetTotal: exact(offsetTotal,12) }
+  };
+}
+
 export function assertPriceRows(rows, target) {
   for (const row of rows) {
     if (!validPrice(row.final) || BigInt(row.final) * SCALE > decimal(row.price)) fail('EXPORT_PRICE', 'Экспорт заблокирован: цена должна быть целой, положительной и не выше исходной');
@@ -165,7 +239,12 @@ export function assertPriceRows(rows, target) {
 }
 export function assertExport(state) {
   if (!state || state.errors?.length || !state.out?.length) fail('EXPORT_BLOCKED', 'Экспорт заблокирован: исправьте ошибки и выполните расчёт заново');
-  assertPriceRows(state.out, state.target);
+  if (state.discountRequest !== undefined) {
+    const verified = calculateAdditionalDiscount(state.out, state.target, state.discountRequest, { file: state.file });
+    const keys = ['final','finalMargin','belowTarget','changed','discountUnchanged','effectiveTarget','requiredPrice','priceOffset','basisMode'];
+    if (verified.errors.length || verified.out.length !== state.out.length || state.out.some((row,i)=>keys.some(key=>row[key]!==verified.out[i][key])) ||
+        JSON.stringify(verified.discountSummary)!==JSON.stringify(state.discountSummary) || JSON.stringify(verified.summary)!==JSON.stringify(state.summary)) fail('EXPORT_STALE','Экспорт заблокирован: дополнительная скидка не соответствует исходным данным');
+  } else assertPriceRows(state.out, state.target);
   return state;
 }
 

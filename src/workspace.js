@@ -30,6 +30,7 @@ export function orderMetrics(state) {
 }
 export function compareScenarios(state, targets) {
   assertExport(state);
+  if(state.discountRequest!==undefined)throw new Error('Сравнение целевой маржи доступно в обычном режиме расчёта.');
   const unique=[...new Set(targets.map(t=>exact(workspaceTarget(t))))];
   if(unique.length<2||unique.length>5) throw new Error('Укажите от 2 до 5 разных целей.');
   return unique.map(target=>{
