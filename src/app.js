@@ -178,6 +178,7 @@ function ready() {
   $('retry').classList.toggle('hidden', ok); update();
 }
 function choose(file) {
+  if(file && (selected || state)){ $('customer-aplus').checked=false;syncCustomerPolicy(); }
   invalidate(); clearError(); selected = null;
   empty('sheet'); $('sheet-field').classList.add('hidden');
   $('filename').textContent = 'Файл не выбран';
@@ -345,12 +346,12 @@ function render() {
   $('discount-total').textContent = money(discountAmount(s.before, s.sum));
   $('comparison').textContent = `До: сумма ${money(s.before)}, прибыль ${money(s.beforeProfit)}. После: сумма ${money(s.sum)}, прибыль ${money(s.profit)}. Исключаемая из базы маржи разница цен: ${money(s.priceOffsetTotal)}.`;
   empty('pills');
-  for (const label of ['Позиций: ' + state.out.length, 'Целевая маржа: ' + state.target + '%', 'Поправка цены: ' + money(s.priceOffsetTotal), 'База маржи: ' + state.out.filter(x => x.basisMode !== 'legacy').length + '/' + state.out.length + ' строк с данными', 'Лист: ' + state.sheet]) {
+  for (const label of ['Позиций: ' + state.out.length, 'Клиент: '+(state.customerAPlus?'А+':'обычный'), 'Целевая маржа: ' + state.target + '%', 'Поправка цены: ' + money(s.priceOffsetTotal), 'База маржи: ' + state.out.filter(x => x.basisMode !== 'legacy').length + '/' + state.out.length + ' строк с данными', 'Лист: ' + state.sheet]) {
     const span = document.createElement('span'); span.className = 'pill'; span.textContent = label; $('pills').append(span);
   }
   const risky = state.out.filter(x => x.belowTarget).length;
   const warnings = state.warnings || [];
-  $('warnings').textContent = `${discount?'Без изменения / исключено':'Исключено по порогу'}: ${risky}. Эти позиции не попадут в экспорт. Защищённые бренды: минимум 20%. Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `${x.sourceRow?'Строка '+x.sourceRow+': ':''}${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
+  $('warnings').textContent = `${discount?'Без изменения / исключено':'Исключено по порогу'}: ${risky}. Эти позиции не попадут в экспорт. ${state.customerAPlus?'Клиент А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ — 20%.'} Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `${x.sourceRow?'Строка '+x.sourceRow+': ':''}${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
@@ -422,7 +423,7 @@ function batchDetails(item){
  summary.append(batchNode('h3','Итоговые показатели экспортируемых позиций'));
  for(const [label,value] of [['Сумма заказа',money(s.summary.sum)],['Себестоимость',money(s.summary.cost)],['Прибыль',money(s.summary.profit)],['Маржинальность',pct(s.summary.margin)]]){const metric=batchNode('div',undefined,'metric');metric.append(batchNode('small',label),batchNode('strong',value));metrics.append(metric);}summary.append(metrics);
  const whole=batchNode('div',undefined,'whole-card');whole.append(batchNode('strong','Весь заказ'),batchNode('p','До: '+money(m.before)+' · После: '+money(m.after)+' · Скидка: '+money(m.discount)+' · Маржа: '+(m.margin===null?'—':pct(m.margin))));
- const notice=batchNode('div','Исключено по порогу: '+m.excluded+'. Защищённые бренды: минимум 20%. Повышение цены запрещено. '+(s.warnings||[]).map(w=>w.reason).slice(0,30).join('; '),'notice');
+ const notice=batchNode('div','Исключено по порогу: '+m.excluded+'. '+(s.customerAPlus?'А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ — 20%.')+' Повышение цены запрещено. '+(s.warnings||[]).map(w=>w.reason).slice(0,30).join('; '),'notice');
  const controls=batchNode('div',undefined,'actions'),search=batchNode('input'),risk=batchNode('input'),riskLabel=batchNode('label',' Только исключённые позиции');search.type='search';search.placeholder='Поиск по коду товара';risk.type='checkbox';riskLabel.prepend(risk);controls.append(search,riskLabel);
  const count=batchNode('p');const table=batchTable(['Код товара','Цена до','Поправка цены, ₽','Цена итог / требуемая','Маржа до (%)','Маржа итог (%)','Порог маржи','Статус']);
  function rows(){table.body.replaceChildren();const filtered=s.out.filter(x=>x.code.toLowerCase().includes(search.value.toLowerCase())&&(!risk.checked||x.belowTarget));for(const x of filtered.slice(0,500))batchRow(table.body,rowValues(x),x.belowTarget);count.textContent='Найдено '+filtered.length+'; показано '+Math.min(500,filtered.length)+'. В экспорт: '+m.eligible+'.';}
@@ -512,7 +513,7 @@ function syncExport() {
   }
   $('export-note').classList.toggle('no-export', !eligible);
   if(state?.discountSummary && !eligible){$('export-note').textContent='Нет изменённых цен: проверьте сумму скидки, доступный запас и целорублёвый шаг.';return;}
-  $('export-note').textContent = !eligible ? 'В экспорт: 0 из ' + (state?.out.length || 0) + '. Для достижения выбранной маржи каждой позиции нужна целая цена выше исходной. Повышение запрещено. Проверьте исключённые позиции или уменьшите цель (для ВМТ минимум 20%).' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены округлены вверх до целого рубля.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
+  $('export-note').textContent = !eligible ? 'В экспорт: 0 из ' + (state?.out.length || 0) + '. Для достижения выбранной маржи каждой позиции нужна целая цена выше исходной. Повышение запрещено. Проверьте исключённые позиции или уменьшите цель в пределах правил категории клиента.' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены округлены вверх до целого рубля.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
 }
 function maybeAutoDownload() {
   if (!$('auto-download').checked || autoDownloaded || !canExport() || (state?.discountSummary && state.discountSummary.remaining!=='0')) return;
@@ -613,6 +614,7 @@ $('tip-focus').addEventListener('click',()=>{
 });
 loadPreferences();
 showQuickTip();
+$('customer-aplus').checked=false;$('batch-aplus').checked=false;
 loadTarget();
 $('batch-target').value=$('target').value;syncCustomerPolicy();syncCustomerPolicy(true);
 ready();
