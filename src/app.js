@@ -403,7 +403,7 @@ function batchDetails(item){
  const approval=batchNode('label',assumedBasis(s)?' Подтверждаю допущение базы цены (маржа не проверена)':' Подтвердить предупреждения');approval.prepend(check);
  const perform=fn=>()=>{try{if(!batchAllowed(item))throw new Error('Подтвердите предупреждения или проверьте наличие строк');fn();}catch(e){status.textContent=e.message;}};
  const download=batchButton('Excel',perform(()=>{batchDownload(item);status.textContent='Запрошено скачивание Excel.';}),'btn cyan');
- const copy=batchButton('Копировать в буфер',perform(()=>{void writeClipboard(clipboard(s)).then(()=>{status.textContent='Результат скопирован.';}).catch(e=>{status.textContent=e.message;});}));
+ const copy=batchButton('Копировать как Excel',perform(()=>{void writeClipboard(clipboard(s,window.XLSX)).then(()=>{status.textContent='Результат скопирован.';}).catch(e=>{status.textContent=e.message;});}));
  const csvButton=batchButton('Скачать CSV',perform(()=>save(csv(s),'text/csv;charset=utf-8',outputName(s,'csv'))));
  const full=batchButton('Все строки',perform(()=>window.XLSX.writeFile(fullOrderBook(window.XLSX,s),outputName(s,'full'))));
  let allowFull=false;if(m.excluded){try{fullOrderData(s);allowFull=true;}catch(e){full.title=e.message;}}
@@ -506,7 +506,7 @@ $('scenario-run').addEventListener('click',runScenarios);
 $('scenario-presets').addEventListener('click',()=>{try{$('scenario-targets').value=scenarioPresets(state?.target||$('target').value).join(' ');runScenarios();}catch(e){$('scenario-status').textContent=e.message;}});
 $('batch-files').addEventListener('change',()=>{if(!batchBusy){batchItems=[];$('batch-short-approve').checked=false;$('batch-export-status').textContent='';renderBatch();update();}});
 $('batch-download').addEventListener('click',()=>batchExportAll());
-$('batch-copy').addEventListener('click',async()=>{try{const items=batchItems.filter(batchAllowed);if(!items.length)return;await writeClipboard(items.map(i=>'Заказ: '+i.name+'\n'+clipboard(i.state)).join('\n\n'));$('batch-export-status').textContent='Скопировано заказов: '+items.length+'. Для импорта одного заказа используйте его собственную кнопку.';}catch(e){$('batch-export-status').textContent=e.message;}});
+$('batch-copy').addEventListener('click',async()=>{try{const items=batchItems.filter(batchAllowed);if(!items.length)return;await writeClipboard(items.map(i=>'Заказ: '+i.name+'\n'+clipboard(i.state,window.XLSX)).join('\n\n'));$('batch-export-status').textContent='Скопировано заказов: '+items.length+'. Для импорта одного заказа используйте его собственную кнопку.';}catch(e){$('batch-export-status').textContent=e.message;}});
 for(const id of ['batch-auto-download','batch-auto-approve','batch-short-approve'])$(id).addEventListener('change',()=>{if(id!=='batch-short-approve')savePreferences();renderBatch();if(!batchBusy&&$('batch-auto-download').checked)batchExportAll(true);});
 $('batch-run').addEventListener('click',()=>{void runBatch();});
 $('batch-clear').addEventListener('click',()=>{
@@ -535,7 +535,7 @@ for (const id of ['auto-download', 'auto-approve']) $(id).addEventListener('chan
   if (state && !state.errors?.length) { syncExport(); maybeAutoDownload(); }
 });
 $('csv').addEventListener('click', action(() => { authorize(); save(csv(state), 'text/csv;charset=utf-8', outputName(state,'csv')); }));
-async function copyResult(){ authorize(); await writeClipboard(clipboard(state)); $('export-note').textContent='Результат скопирован в буфер обмена.'; $('bottom-export-status').textContent=$('export-note').textContent; }
+async function copyResult(){ authorize(); await writeClipboard(clipboard(state,window.XLSX)); $('export-note').textContent='Скопирован лист «Результат» Excel: код товара, цена и итоговая маржа.'; $('bottom-export-status').textContent=$('export-note').textContent; }
 $('copy').addEventListener('click',action(copyResult));
 $('copy-bottom').addEventListener('click',action(async()=>{ $('bottom-export-status').textContent=''; try{await copyResult();}catch(e){$('bottom-export-status').textContent='Не удалось скопировать: '+e.message;throw e;} }));
 $('report').addEventListener('click', action(() => save(diagnostics(state, { commercial: $('commercial').checked, filename: $('include-file').checked }), 'application/json', 'KalMargin_diagnostics.json')));
