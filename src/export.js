@@ -1,4 +1,4 @@
-import { exportableRows, assertPriceRows, assertExport, decimal, exact } from './core.js?v=0.3.16';
+import { exportableRows, assertPriceRows, assertExport, decimal, exact } from './core.js?v=0.3.17';
 // Quoting alone does not prevent spreadsheet formulas. Also neutralize TSV separators.
 export function safeText(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
@@ -10,7 +10,14 @@ export function resultRows(state) {
   return [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [safeText(x.code), x.final, x.finalMargin])];
 }
 export function csv(state) { return '\uFEFF' + resultRows(state).map(r => r.map(quote).join(';')).join('\r\n'); }
-export function clipboard(state) { return resultRows(state).map(r => r.join('\t')).join('\n'); }
+export function clipboard(state, XLSX) {
+  // Use the same formatted result sheet as the downloaded Excel workbook.
+  const sheet = resultBook(XLSX, state).Sheets['Результат'];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false });
+  return rows.map((row, r) => row.map((value, c) =>
+    c === 0 ? safeText(value) : r > 0 && c === 2 ? String(value).replace('.', ',') : String(value ?? '')
+  ).join('\t')).join('\n');
+}
 function legacyWorkbook(XLSX, state, eligible) {
   const rows = [['Код товара', 'Цена итог', 'Маржа итог (%)'], ...eligible.map(x => [x.code, x.final, x.finalMargin / 100])];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
@@ -58,7 +65,7 @@ export function fullOrderBook(XLSX, state) {
 }
 export function diagnostics(state, { commercial = false, filename = false } = {}) {
   if (!state) throw new Error('Нет отчёта');
-  if (commercial && state.out?.length) assertPriceRows(state.out, state.target);
+  if (commercial && state.out?.length) { if(state.discountRequest!==undefined) assertExport(state); else assertPriceRows(state.out, state.target); }
   return JSON.stringify({ version: state.version, rules: state.rules, time: state.time, sheet: commercial ? state.sheet : undefined,
     file: filename ? state.file : undefined, target: commercial ? state.target : undefined,
     processed: state.out?.length || 0, rejected: state.errors?.length || 0,

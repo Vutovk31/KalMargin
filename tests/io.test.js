@@ -14,8 +14,8 @@ for (const ext of ['xls', 'xlsx']) test('real binary synthetic ' + ext + ' impor
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   for (let r = 2; r <= 2; r++) { const cell = wb.Sheets['Результат']['B' + r]; assert.equal(cell.t, 'n'); assert.ok(Number.isSafeInteger(cell.v) && cell.v >= 1); assert.equal(cell.v, state.out.filter(x => !x.belowTarget)[r - 2].final); }
   assert.equal(wb.Sheets['Результат'].A2.t, 's'); assert.equal(wb.Sheets['Результат'].A2.f, undefined);
-  assert.ok(!csv(state).includes('SUM')); assert.ok(!clipboard(state).includes('loss'));
-  for (const line of clipboard(state).split('\n').slice(1)) assert.match(line.split('\t')[1], /^[1-9]\d*$/);
+  assert.ok(!csv(state).includes('SUM')); assert.ok(!clipboard(state, XLSX).includes('loss'));
+  for (const line of clipboard(state, XLSX).split('\n').slice(1)) assert.match(line.split('\t')[1], /^[1-9]\d*$/);
   const privateReport = diagnostics(state);
   assert.ok(!privateReport.includes('495.123456')); assert.ok(!privateReport.includes('00123'));
   assert.match(diagnostics(state, { commercial: true }), /495.123456/);
@@ -35,7 +35,7 @@ test('all output channels enforce integer prices and no stale computation', () =
   const s = calculate([{ code: 'x', price: '10.99', cost: '8', qty: '1' }], '15');
   for (const bad of [0, 0.5, 11, NaN, Infinity]) {
     s.out[0].final = bad;
-    for (const fn of [csv, clipboard, x => resultBook(XLSX, x), x => diagnostics(x, { commercial: true })]) assert.throws(() => fn(s));
+    for (const fn of [csv, x => clipboard(x, XLSX), x => resultBook(XLSX, x), x => diagnostics(x, { commercial: true })]) assert.throws(() => fn(s));
   }
   for (const value of ['=cmd', ' +cmd', '\t-cmd', '@cmd', '\n=cmd']) assert.ok(safeText(value).includes("'"));
 });
@@ -85,10 +85,10 @@ test('brand names survive workbook import; all export channels exclude below-flo
   const rows = XLSX.utils.sheet_to_json(output.Sheets['Результат'], { header: 1 });
   assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1308], ['explicit', 698], ['=safe', 60]]);
   assert.match(csv(state), /'=safe/);
-  for (const text of [csv(state), clipboard(state)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
+  for (const text of [csv(state), clipboard(state, XLSX)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
   for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.2)); }
   const empty = calculate([{ code: 'none', qty: 1, price: 100, cost: 90 }], '15');
-  for (const fn of [csv, clipboard, x => resultBook(XLSX, x)]) assert.throws(() => fn(empty), /Нет товаров/);
+  for (const fn of [csv, x => clipboard(x, XLSX), x => resultBook(XLSX, x)]) assert.throws(() => fn(empty), /Нет товаров/);
   assert.equal(empty.summary.sum, '0');
 });
 
@@ -140,4 +140,20 @@ test('protected excluded rows are blocked even in manual full-order export',()=>
  const s=calculate([{code:'k',qty:1,price:111,cost:94,brand:'KENDO'},{code:'ordinary',qty:1,price:200,cost:100}],'15');
  assert.throws(()=>fullOrderData(s),/Полная выгрузка заблокирована/);
  assert.equal(resultBook(XLSX,s).Sheets['Результат'].A2.v,'ordinary');
+});
+
+test('clipboard mirrors the formatted Excel result sheet, including headers and exclusions', () => {
+  const s = calculate([
+    {code: '00123', qty: 1, price: 12000, cost: 4554.688, brand: 'GIGANT'},
+    {code: 'loss', qty: 1, price: 100, cost: 95},
+    {code: '456', qty: 2, price: 500, cost: 200}
+  ], '15');
+  const wb = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets['Результат'], {header: 1, raw: false});
+  const actual = clipboard(s, XLSX).split('\n').map(r => r.split('\t'));
+  assert.deepEqual(actual, Array.from(rows, (row, i) => Array.from(row, (v, j) => i > 0 && j === 2 ? String(v).replace('.', ',') : String(v))));
+  assert.deepEqual(actual[0], ['Код товара', 'Цена итог', 'Маржа итог (%)']);
+  assert.equal(actual[1][0], '00123');
+  assert.match(actual[1][2], /^\d+,\d{2}%$/);
+  assert.equal(actual.length, 3);
 });

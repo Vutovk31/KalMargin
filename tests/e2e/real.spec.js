@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-for (const target of ['15', '10', '99.99']) test(`provided real workbook: independent Decimal/openpyxl oracle, target ${target}`, async ({ page }) => {
+for (const target of ['15', '20', '99.99']) test(`provided real workbook: independent Decimal/openpyxl oracle, target ${target}`, async ({ page }) => {
   test.skip(!process.env.KALMARGIN_REAL_SAMPLE, 'Private real workbook is supplied only in the acceptance environment');
   await page.goto('/');
   await page.locator('#target').fill(target);

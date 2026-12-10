@@ -7,7 +7,7 @@ for(const offline of [false,true])test('fixed RUB contract: '+(offline?'offline 
  if(offline)await context.setOffline(true);
  await page.goto(offline?pathToFileURL(process.cwd()+'/dist/KalMargin.html').href:'/');
  await expect(page.locator('#money-unit,#batch-money-unit')).toHaveCount(0);
- await expect(page.locator('header h1')).toContainText('0.3.16');
+ await expect(page.locator('header h1')).toContainText('0.3.17');
  const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
  ['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],
