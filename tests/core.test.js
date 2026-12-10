@@ -138,7 +138,7 @@ test('fixed ruble discount respects quantity, brand floor, buffer and request',(
  assert.equal(excessive.discountSummary.applied,excessive.discountSummary.capacity);
  assert.ok(Number(excessive.discountSummary.remaining)>0);
  assertExport(excessive);
- const damaged=structuredClone(s);damaged.out[0].final++;
+ const damaged=JSON.parse(JSON.stringify(s));damaged.out[0].final++;
  assert.throws(()=>assertExport(damaged),/EXPORT|соответствует/);
 });
 test('fixed ruble discount leaves zero or unaffordable price steps unchanged',()=>{
@@ -159,4 +159,17 @@ test('duplicate SKU receives one common price, conflicting source prices stay un
  assert.equal(s.out[2].discountUnchanged,true);
  assert.equal(s.out[3].discountUnchanged,true);
  assertExport(s);
+});
+
+test('explicit customer category enforces ordinary 15/20 and A+ 5 across all items',()=>{
+ const rows=[{code:'a',qty:1,price:200,cost:100},{code:'b',qty:1,price:200,cost:100,brand:'GIGANT'}];
+ const regular=calculate(rows,15,{customerAPlus:false});
+ assert.equal(regular.out[0].effectiveTarget,'15');assert.equal(regular.out[1].effectiveTarget,'20');assertExport(regular);
+ assert.throws(()=>calculate(rows,7,{customerAPlus:false}),/15%/);
+ const premium=calculate(rows,5,{customerAPlus:true});
+ assert.equal(premium.out[0].effectiveTarget,'5');assert.equal(premium.out[1].effectiveTarget,'5');assert.equal(premium.out[1].final,107);assertExport(premium);
+ assert.throws(()=>calculate(rows,'4.99',{customerAPlus:true}),/5%/);
+ const fixed=calculateAdditionalDiscount(rows,5,500,{customerAPlus:true});
+ assert.equal(fixed.out[1].final,107);assert.equal(fixed.discountSummary.applied,'186');assertExport(fixed);
+ assert.throws(()=>assertExport({...fixed,customerAPlus:false}),/категория/);
 });

@@ -10,7 +10,7 @@ test('scenario preview leaves original export intact and apply is manual',async(
  const read=async()=>{const p=page.waitForEvent('download');await page.locator('#download').click();return readFile(await(await p).path());};
  const before=await read();
  await page.locator('#scenario-details summary').click();await page.locator('#scenario-run').click();
- await expect(page.locator('#scenario-body tr')).toHaveCount(4);expect((await read()).equals(before)).toBe(true);
+ await expect(page.locator('#scenario-body tr')).toHaveCount(3);expect((await read()).equals(before)).toBe(true);
  await page.locator('#scenario-targets').fill('15 16 17 20');await page.locator('#scenario-run').click();
  await page.locator('#scenario-body tr').nth(1).getByRole('button',{name:'Применить'}).click();
  await expect(page.locator('#target')).toHaveValue('16');
@@ -29,14 +29,14 @@ test('batch processes files separately, keeps good file when bad one fails',asyn
  await page.locator('#batch-clear').click();await expect(page.locator('#batch-list .history-item')).toHaveCount(0);
 });
 
-test('classic design and ten percent lower bound in calculator and scenarios',async({page})=>{
+test('classic design and fifteen percent lower bound in calculator and scenarios',async({page})=>{
  await page.goto('/');await expect(page.locator('header h1')).toContainText('Калькулятор маржинальности');
- await expect(page.locator('#target')).toHaveAttribute('min','10');
+ await expect(page.locator('#target')).toHaveAttribute('min','15');
  await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles(await fixtureRub('fixtures/synthetic-order.xlsx'));
- await page.locator('#target').fill('9.99');await page.locator('#calc').click();await expect(page.locator('#error')).toContainText('10%');await expect(page.locator('#download')).toBeDisabled();
- await page.locator('#target').fill('10');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
+ await page.locator('#target').fill('14.99');await page.locator('#calc').click();await expect(page.locator('#error')).toContainText('15%');await expect(page.locator('#download')).toBeDisabled();
+ await page.locator('#target').fill('15');await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  await page.locator('#scenario-details summary').click();await page.locator('#scenario-presets').click();await expect(page.locator('#scenario-body tr')).toHaveCount(3);
- await page.locator('#scenario-targets').fill('9.99 15');await page.locator('#scenario-run').click();await expect(page.locator('#scenario-status')).toContainText('10%');
+ await page.locator('#scenario-targets').fill('14.99 15');await page.locator('#scenario-run').click();await expect(page.locator('#scenario-status')).toContainText('15%');
 });
 
 test('bottom Excel and clipboard mirror top exports and disable together',async({page,context})=>{
@@ -48,7 +48,7 @@ test('bottom Excel and clipboard mirror top exports and disable together',async(
  expect((await read('#download-bottom')).equals(await read('#download'))).toBe(true);
  await page.locator('#copy').click();const top=await page.evaluate(()=>navigator.clipboard.readText());await page.locator('#copy-bottom').click();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(top);await expect(page.locator('#bottom-export-status')).toContainText('скопирован');
- await page.locator('#target').fill('9.99');await expect(page.locator('#download-bottom')).toBeDisabled();await expect(page.locator('#copy-bottom')).toBeDisabled();
+ await page.locator('#target').fill('14.99');await expect(page.locator('#download-bottom')).toBeDisabled();await expect(page.locator('#copy-bottom')).toBeDisabled();
 });
 
 test('navigation shows one view, preserves active calculation and supports narrow screens',async({page})=>{
@@ -85,7 +85,7 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.16');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.17');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
@@ -113,4 +113,20 @@ test('compact desktop fits primary controls at normal scale without horizontal o
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.locator('#nav-mass').click();await expect(page.locator('#batch-download')).toBeVisible();
  await page.setViewportSize({width:375,height:812});await expect(page.locator('#nav-single')).toBeVisible();
+});
+
+test('A+ and dedicated fixed discount workspace with Excel parity',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);await page.goto('/');
+ expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-history']);
+ await page.locator('#nav-discount').click();await expect(page.locator('#discount-field')).toBeVisible();await expect(page.locator('#nav-discount')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#customer-aplus')).not.toBeChecked();await page.locator('#customer-aplus').check();await expect(page.locator('#target')).toHaveAttribute('min','5');
+ await page.locator('#auto-download').uncheck();await page.locator('#target').fill('5');await page.locator('#discount-amount').fill('50');
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара'],['123',2,200,100],['456',1,200,100]]),'Order');
+ await page.locator('#file').setInputFiles({name:'order.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xlsx'}))});
+ await page.locator('#calc').click();await expect(page.locator('#discount-report')).toContainText('применено: 50');
+ const pending=page.waitForEvent('download');await page.locator('#download').click();const result=XLSX.read(await readFile(await(await pending).path()),{type:'buffer'});
+ await page.locator('#copy').click();const copied=await page.evaluate(()=>navigator.clipboard.readText());
+ const rows=XLSX.utils.sheet_to_json(result.Sheets['Результат'],{header:1,raw:false});expect(copied.split('\n').map(r=>r.split('\t'))).toEqual(Array.from(rows,(r,i)=>Array.from(r,(v,j)=>i>0&&j===2?String(v).replace('.',','):String(v))));
+ await page.locator('#customer-aplus').uncheck();await expect(page.locator('#target')).toHaveValue('15');await expect(page.locator('#download')).toBeDisabled();
+ await page.locator('#nav-single').click();await expect(page.locator('#discount-field')).toBeHidden();await expect(page.locator('#download')).toBeDisabled();
 });

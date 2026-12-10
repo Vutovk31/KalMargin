@@ -1,15 +1,15 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.16';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.17';
 const S=1000000n;
-export const MIN_WORKSPACE_TARGET='10';
+export const MIN_WORKSPACE_TARGET='15';
 // UI policy only; stable calculation primitives remain unchanged.
-export function workspaceTarget(value){
+export function workspaceTarget(value,customerAPlus=false){
   const t=targetValue(value);
-  if(t<targetValue(MIN_WORKSPACE_TARGET))throw new Error('Минимальная целевая маржинальность — 10%. Для ВМТ — не ниже 20%.');
+  if(t<targetValue(customerAPlus?'5':MIN_WORKSPACE_TARGET))throw new Error(customerAPlus?'Клиент А+: минимальная маржинальность — 5% для всех товаров.':'Минимальная целевая маржинальность — 15%. Для ВМТ — не ниже 20%.');
   return t;
 }
-export function scenarioPresets(target){
-  const t=workspaceTarget(target), step=5000000n, max=99990000n;
-  const min=targetValue(MIN_WORKSPACE_TARGET);
+export function scenarioPresets(target,customerAPlus=false){
+  const t=workspaceTarget(target,customerAPlus), step=5000000n, max=99990000n;
+  const min=targetValue(customerAPlus?'5':MIN_WORKSPACE_TARGET);
   const values=[t-2n*step,t-step,t,t+step,t+2n*step].filter(x=>x>=min&&x<=max);
   if(!values.includes(min)&&t<min+step)values.unshift(min);
   return [...new Set(values)].map(v=>exact(v));
@@ -31,17 +31,17 @@ export function orderMetrics(state) {
 export function compareScenarios(state, targets) {
   assertExport(state);
   if(state.discountRequest!==undefined)throw new Error('Сравнение целевой маржи доступно в обычном режиме расчёта.');
-  const unique=[...new Set(targets.map(t=>exact(workspaceTarget(t))))];
+  const unique=[...new Set(targets.map(t=>exact(workspaceTarget(t,state.customerAPlus===true))))];
   if(unique.length<2||unique.length>5) throw new Error('Укажите от 2 до 5 разных целей.');
   return unique.map(target=>{
-    const next=calculate(state.out,target,{file:state.file,sheet:state.sheet,warnings:state.warnings||[]});
+    const next=calculate(state.out,target,{file:state.file,sheet:state.sheet,warnings:state.warnings||[],customerAPlus:state.customerAPlus});
     return {target,...orderMetrics(next)};
   });
 }
-export function batchState(imported,target,file) {
-  workspaceTarget(target);
+export function batchState(imported,target,file,customerAPlus=false) {
+  workspaceTarget(target,customerAPlus);
   if(!imported.records) throw new Error('Несколько листов: обработайте файл отдельно в калькуляторе.');
-  const state=calculate(imported.records,target,{file,sheet:imported.sheet,warnings:[...(imported.warnings||[])]});
+  const state=calculate(imported.records,target,{file,sheet:imported.sheet,warnings:[...(imported.warnings||[])],customerAPlus});
   state.errors.push(...(imported.errors||[]));
   if(!state.out.length&&!state.errors.length) state.errors.push({errorCode:'EMPTY',reason:'Нет строк с товарами'});
   if(state.errors.length) throw new Error('Ошибок: '+state.errors.length+'. '+state.errors[0].reason);
