@@ -159,7 +159,7 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await expect(page.locator('#tbody tr')).toHaveCount(3);
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1308');
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(6)).toHaveText('20%');
-  await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; исключено по порогу: 1');
+  await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; не выгружается: 1');
   await expect(page.locator('#sum')).toHaveText('2006 ₽');
   await expect(page.locator('#accept-risk')).toBeHidden();
   const output = XLSX.read(await download(page, '#download'), { type: 'buffer' });
