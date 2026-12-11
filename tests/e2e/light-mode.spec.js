@@ -9,7 +9,7 @@ for(const path of ['/','/KalMargin.html'])test('Light mode reduces DOM but retai
  await expect(page.locator('#nav-mass')).toBeHidden();
  await expect(page.locator('#nav-history')).toBeHidden();
  await expect(page.locator('#nav-discount')).toBeVisible();
- expect(await page.evaluate(()=>getComputedStyle(document.body,'::before').display)).toBe('none');
+ expect(await page.evaluate(()=>window.getComputedStyle(document.body,'::before').display)).toBe('none');
  await page.reload();
  await expect(page.locator('#display-mode')).toHaveValue('light');
  await page.locator('#auto-download').uncheck();
