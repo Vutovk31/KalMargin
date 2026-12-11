@@ -1,4 +1,4 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.18';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.19';
 const S=1000000n;
 export const MIN_WORKSPACE_TARGET='15';
 // UI policy only; stable calculation primitives remain unchanged.
@@ -30,7 +30,7 @@ export function orderMetrics(state) {
 }
 export function compareScenarios(state, targets) {
   assertExport(state);
-  if(state.discountRequest!==undefined)throw new Error('Сравнение целевой маржи доступно в обычном режиме расчёта.');
+  if(state.discountRequest!==undefined||state.skuRequest!==undefined)throw new Error('Сравнение целевой маржи доступно в обычном режиме расчёта.');
   const unique=[...new Set(targets.map(t=>exact(workspaceTarget(t,state.customerAPlus===true))))];
   if(unique.length<2||unique.length>5) throw new Error('Укажите от 2 до 5 разных целей.');
   return unique.map(target=>{

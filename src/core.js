@@ -1,4 +1,4 @@
-export const VERSION = '0.3.18';
+export const VERSION = '0.3.19';
 export const RULES = 'whole-ruble-price-offset-brand-floor-v14-fixed-rub-plus-one';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
@@ -233,6 +233,56 @@ export function calculateAdditionalDiscount(records, target, amount, metadata = 
   };
 }
 
+export function parseSkuRequest(text, mode='price') {
+  if (!['price','total'].includes(mode)||typeof text!=='string'||text.length>1000000) fail('SKU_INPUT','Некорректный список скидок');
+  const items=[], seen=new Set();
+  for (const [i,line] of text.split(/\r?\n/).entries()) {
+    const clean=line.trim(); if(!clean)continue;
+    if(i===0&&/^(код товара|артикул|код)(?:\t|;)/i.test(clean))continue;
+    const m=clean.match(/^([^\s;]+)[\t ;]+(\d+(?:[.,]\d{1,2})?)$/);
+    if(!m||m[1].length>256)fail('SKU_INPUT','Строка '+(i+1)+': нужны код товара и цена/сумма в рублях');
+    const value=decimal(m[2]);
+    if(value<=0n||seen.has(m[1]))fail('SKU_INPUT','Строка '+(i+1)+': значение должно быть положительным, код — уникальным');
+    seen.add(m[1]);items.push({code:m[1],value:exact(value)});
+    if(items.length>10000)fail('SKU_INPUT','Максимум 10 000 кодов');
+  }
+  if(!items.length)fail('SKU_INPUT','Вставьте список кодов и значений');
+  return {mode,items};
+}
+export function calculateSkuDiscount(records,target,request,metadata={}) {
+  if(!request||!Array.isArray(request.items)||!['price','total'].includes(request.mode))fail('SKU_INPUT','Некорректный запрос скидки');
+  const canonical=parseSkuRequest(request.items.map(x=>x.code+'\t'+x.value).join('\n'),request.mode);
+  if(JSON.stringify(canonical)!==JSON.stringify(request))fail('SKU_INPUT','Некорректный формат запроса скидки');
+  const state=calculate(records,target,metadata), groups=new Map(), wanted=new Map(canonical.items.map(x=>[x.code,x.value])), items=[];
+  for(const r of state.out){if(!groups.has(r.code))groups.set(r.code,[]);groups.get(r.code).push(r);}
+  let sum=0n,cost=0n,before=0n,offsetTotal=0n;
+  for(const [code,rows] of groups){
+    const value=wanted.get(code), original=decimal(rows[0].price), qty=rows.reduce((s,r)=>s+decimal(r.qty),0n);
+    const min=rows.reduce((s,r)=>BigInt(r.requiredPrice)>s?BigInt(r.requiredPrice):s,1n);
+    let final=null, reason='Не запрошено', rounded=false;
+    if(value!==undefined){
+      const v=decimal(value), numerator=request.mode==='price'?v:original*qty-v*SCALE, divisor=request.mode==='price'?SCALE:qty*SCALE;
+      const proposed=numerator<=0n?0n:(numerator+divisor-1n)/divisor;
+      if(rows.some(r=>decimal(r.price)!==original))reason='Разные исходные цены у одного кода';
+      else if(rows.some(r=>r.belowTarget)||proposed<min)reason='Недопустимая маржа; минимальная цена '+min+' ₽';
+      else if(proposed*SCALE>=original)reason='Нет снижения цены или запрошено повышение';
+      else {final=Number(proposed);rounded=request.mode==='price'?proposed*SCALE!==v:(original-proposed*SCALE)*qty!==v*SCALE;reason='OK · поартикулярная скидка'+(rounded?' · округлено вверх до рубля':'');}
+      items.push({code,requested:value,qty:exact(qty),minimum:min.toString(),final,status:final===null?'rejected':rounded?'rounded':'applied',reason,applied:final===null?'0':exact((original-BigInt(final)*SCALE)*qty,12)});
+    }
+    for(const row of rows){
+      if(final===null){row.discountUnchanged=true;row.changed=false;row.belowTarget=true;row.reason=reason;continue;}
+      delete row.discountUnchanged;
+      row.final=final;row.changed=true;row.belowTarget=false;row.reason=reason;
+      const q=decimal(row.qty),offset=decimal(row.priceOffset),net=BigInt(final)*SCALE-offset;
+      row.finalMargin=Number(net-decimal(row.cost))/Number(net)*100;
+      sum+=BigInt(final)*SCALE*q;cost+=decimal(row.cost)*q;before+=decimal(row.price)*q;offsetTotal+=offset*q;
+    }
+  }
+  for(const item of canonical.items)if(!groups.has(item.code))items.push({code:item.code,requested:item.value,qty:'0',minimum:null,final:null,status:'missing',reason:'Код не найден в заказе',applied:'0'});
+  const netSum=sum-offsetTotal;
+  return {...state,skuRequest:canonical,skuSummary:{items,applied:exact(before-sum,12),complete:items.every(x=>x.status==='applied')},
+    summary:{sum:exact(sum,12),cost:exact(cost,12),profit:exact(netSum-cost,12),before:exact(before,12),beforeProfit:exact(before-offsetTotal-cost,12),margin:netSum?Number(netSum-cost)/Number(netSum)*100:0,priceOffsetTotal:exact(offsetTotal,12)}};
+}
 export function assertPriceRows(rows, target) {
   for (const row of rows) {
     if (!validPrice(row.final) || BigInt(row.final) * SCALE > decimal(row.price)) fail('EXPORT_PRICE', 'Экспорт заблокирован: цена должна быть целой, положительной и не выше исходной');
@@ -244,7 +294,11 @@ export function assertPriceRows(rows, target) {
 export function assertExport(state) {
   if (!state || state.errors?.length || !state.out?.length) fail('EXPORT_BLOCKED', 'Экспорт заблокирован: исправьте ошибки и выполните расчёт заново');
   if(typeof state.customerAPlus==='boolean' && (targetValue(state.target)<(state.customerAPlus?5000000n:15000000n)||state.out.some(row=>row.customerAPlus!==state.customerAPlus)))fail('EXPORT_STALE','Экспорт заблокирован: категория клиента или маржа не соответствует расчёту');
-  if (state.discountRequest !== undefined) {
+  if(state.skuRequest!==undefined){
+    const v=calculateSkuDiscount(state.out,state.target,state.skuRequest,{file:state.file,customerAPlus:state.customerAPlus});
+    const keys=['final','finalMargin','belowTarget','changed','discountUnchanged','effectiveTarget','requiredPrice','priceOffset','basisMode'];
+    if(v.errors.length||v.out.length!==state.out.length||state.out.some((row,i)=>keys.some(k=>row[k]!==v.out[i][k]))||JSON.stringify(v.summary)!==JSON.stringify(state.summary)||JSON.stringify(v.skuSummary)!==JSON.stringify(state.skuSummary))fail('EXPORT_STALE','Экспорт заблокирован: поартикулярная скидка не соответствует исходным данным');
+  } else if (state.discountRequest !== undefined) {
     const verified = calculateAdditionalDiscount(state.out, state.target, state.discountRequest, { file: state.file, customerAPlus:state.customerAPlus });
     const keys = ['final','finalMargin','belowTarget','changed','discountUnchanged','effectiveTarget','requiredPrice','priceOffset','basisMode'];
     if (verified.errors.length || verified.out.length !== state.out.length || state.out.some((row,i)=>keys.some(key=>row[key]!==verified.out[i][key])) ||

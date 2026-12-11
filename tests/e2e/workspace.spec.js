@@ -85,7 +85,7 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.18');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.19');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
@@ -117,7 +117,7 @@ test('compact desktop fits primary controls at normal scale without horizontal o
 
 test('A+ and dedicated fixed discount workspace with Excel parity',async({page,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.goto('/');
- expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-history']);
+ expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-sku','nav-history']);
  await page.locator('#nav-discount').click();await expect(page.locator('#discount-field')).toBeVisible();await expect(page.locator('#nav-discount')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#customer-aplus')).not.toBeChecked();await page.locator('#customer-aplus').check();await expect(page.locator('#target')).toHaveAttribute('min','5');
  await page.locator('#auto-download').uncheck();await page.locator('#target').fill('5');await page.locator('#discount-amount').fill('50');
