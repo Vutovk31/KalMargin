@@ -85,7 +85,7 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.18');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.3.19');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{

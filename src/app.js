@@ -1,9 +1,9 @@
-import { calculate, calculateAdditionalDiscount, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.18';
-import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.18';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.18';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.18';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.18';
-import { exportFilename } from './naming.js?v=0.3.18';
+import { calculate, calculateAdditionalDiscount, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
+import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.19';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.19';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.19';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.19';
+import { exportFilename } from './naming.js?v=0.3.19';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -24,6 +24,31 @@ const HISTORY_KEY = 'kalmargin.history-enabled.v1';
 let historyEpoch = 0, batchBusy = false, batchGeneration = 0, batchItems = [];
 const views=['single','mass','discount','history'];
 let activeView='single';
+let lightMode=false;
+const DISPLAY_KEY='kalmargin.display-mode.v1';
+function setDisplayMode(mode,persist=true){
+  if(busy||batchBusy||worker){$('display-mode').value=lightMode?'light':'normal';return;}
+  lightMode=mode==='light';
+  document.body.classList.toggle('light-mode',lightMode);
+  $('display-mode').value=lightMode?'light':'normal';
+  $('display-mode-note').textContent=lightMode?'Light: без анимаций, истории и пакетного интерфейса. До 50 строк на экране; Excel содержит весь результат.':'Обычная версия: все рабочие разделы и аналитика.';
+  if(persist){try{localStorage.setItem(DISPLAY_KEY,lightMode?'light':'normal');}catch{/* session only */}}
+  if(lightMode){
+    ++historyEpoch;
+    $('quick-tip').hidden=true;
+    empty('history-list');$('history-overview').textContent='';empty('batch-list');empty('scenario-body');
+    if(activeView==='mass'||activeView==='history')showView($('discount-mode').checked?'discount':'single');
+  }else{
+    if(batchItems.length)renderBatch();
+    if(persist&&historyEnabled())void refreshHistory();
+  }
+  if(state&&!state.errors?.length&&state.out.length)render();
+}
+function loadDisplayMode(){
+  let saved='normal';try{saved=localStorage.getItem(DISPLAY_KEY)||'normal';}catch{/* default */}
+  setDisplayMode(saved,false);
+}
+$('display-mode').addEventListener('change',()=>setDisplayMode($('display-mode').value));
 function syncCustomerPolicy(batch=false){
   const check=$(batch?'batch-aplus':'customer-aplus'), target=$(batch?'batch-target':'target');
   target.min=check.checked?'5':'15';
@@ -38,7 +63,7 @@ function setDiscountMode(on){
   if(changed)invalidate();
 }
 function showView(view){
-  if(!views.includes(view))return;
+  if(!views.includes(view)||(lightMode&&(view==='mass'||view==='history')))return;
   const shared=view==='single'||view==='discount';
   if(shared)setDiscountMode(view==='discount');
   if(view===activeView)return;
@@ -57,6 +82,7 @@ function showView(view){
 }
 for(const id of views)$('nav-'+id).addEventListener('click',()=>showView(id));
 function historyEnabled() {
+  if(lightMode)return false;
   try { return $('history-enabled').checked && localStorage.getItem(HISTORY_KEY) === 'yes'; }
   catch { return false; }
 }
@@ -89,6 +115,7 @@ function renderHistory(entries) {
   historyMessage(entries.length ? 'Локальных записей: ' + entries.length + ' из 20.' : 'Сохранённых расчётов нет.');
 }
 async function refreshHistory() {
+  if(lightMode)return;
   const epoch = ++historyEpoch;
   if (!historyEnabled()) { empty('history-list'); $('history-overview').textContent=''; $('history-clear').disabled = true; historyMessage('История выключена.'); return; }
   try { const entries = await listHistory(); if (epoch === historyEpoch && historyEnabled()) renderHistory(entries); }
@@ -152,7 +179,7 @@ const empty = id => $(id).replaceChildren();
 function progress(message) { $('calc-progress').textContent = message; }
 function error(message) { $('error').textContent = message; $('error').classList.remove('hidden'); progress('Не удалось выполнить операцию: ' + message.split('\n')[0]); }
 function clearError() { $('error').classList.add('hidden'); }
-function update() { $('calc').disabled = !selected || !window.XLSX || !!worker || busy || batchBusy; $('batch-run').disabled = batchBusy || busy || !window.XLSX || !$('batch-files').files.length; $('batch-files').disabled=batchBusy; $('batch-target').disabled=batchBusy; $('batch-aplus').disabled=batchBusy; }
+function update() { $('display-mode').disabled=busy||batchBusy||!!worker; $('calc').disabled = !selected || !window.XLSX || !!worker || busy || batchBusy; $('batch-run').disabled = batchBusy || busy || !window.XLSX || !$('batch-files').files.length; $('batch-files').disabled=batchBusy; $('batch-target').disabled=batchBusy; $('batch-aplus').disabled=batchBusy; }
 function invalidate() {
   if (batchBusy) { batchGeneration++; batchBusy = false; for(const item of batchItems)if(item.status==='Обработка…')item.status='Отменено'; renderBatch(); $('batch-status').textContent = 'Пакетная обработка остановлена изменением основного расчёта.'; }
   empty('scenario-body'); $('scenario-status').textContent = 'Выполните расчёт заказа.';
@@ -222,7 +249,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.18', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.19', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -330,7 +357,8 @@ function renderTable() {
   const search = $('search').value.toLocaleLowerCase('ru-RU');
   const rows = state.out.filter(x => x.code.toLocaleLowerCase('ru-RU').includes(search) && (!$('only-risk').checked || x.belowTarget));
   // Keep DOM work bounded; exports always include the entire validated result.
-  for (const x of rows.slice(0, 500)) {
+  const previewLimit=lightMode?50:500;
+  for (const x of rows.slice(0, previewLimit)) {
     const tr = document.createElement('tr');
     if (x.belowTarget) tr.className = 'risk';
     for (const value of rowValues(x)) {
@@ -338,16 +366,18 @@ function renderTable() {
     }
     $('tbody').append(tr);
   }
-  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, 500)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; не выгружается: ${state.out.filter(x => x.belowTarget).length}.`;
+  $('visible-count').textContent = `Найдено ${rows.length}; показано ${Math.min(rows.length, previewLimit)}. В экспорт: ${state.out.filter(x => !x.belowTarget).length}; не выгружается: ${state.out.filter(x => x.belowTarget).length}.`;
 }
 function render() {
   const s = state.summary;
   const discount=state.discountSummary;
-  $('scenario-details').hidden=!!discount;
+  $('scenario-details').hidden=!!discount||lightMode;
   $('discount-report').hidden=!discount;
   if(discount) $('discount-report').textContent='Запрошено: '+money(discount.requested)+' · применено: '+money(discount.applied)+' · не распределено: '+money(discount.remaining)+' · доступный запас после расчёта: '+money(discount.available)+'. Цены без изменения не выгружаются.';
+  if(!lightMode){
   const whole=orderMetrics(state);
   $('whole-before').textContent=money(whole.before); $('whole-after').textContent=money(whole.after); $('whole-discount').textContent=money(whole.discount); $('whole-margin').textContent=whole.margin===null?'—':pct(whole.margin); $('whole-discount-pct').textContent=pct(whole.discountPercent);
+  }
   $('sum').textContent = money(s.sum); $('cost').textContent = money(s.cost);
   $('profit').textContent = money(s.profit); $('margin').textContent = pct(s.margin);
   $('discount-total').textContent = money(discountAmount(s.before, s.sum));
@@ -362,7 +392,7 @@ function render() {
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
-  $('bottom-export-status').textContent=''; empty('scenario-body'); $('scenario-targets').value=scenarioPresets(state.target,state.customerAPlus===true).join(' '); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
+  $('bottom-export-status').textContent=''; empty('scenario-body'); if(!lightMode)$('scenario-targets').value=scenarioPresets(state.target,state.customerAPlus===true).join(' '); $('scenario-status').textContent='Готово к сравнению. Исходный расчёт не изменится.';
 }
 function runScenarios() {
   empty('scenario-body');
@@ -453,6 +483,7 @@ function batchDetails(item){
 function assertBatch(s){if(s.errors.length)throw new Error('Ошибка расчёта: '+s.errors[0].reason);orderMetrics(s);}
 function renderBatch(){
  empty('batch-list');
+ if(lightMode)return;
  for(const item of batchItems){
   const row=batchNode('div',undefined,'history-item');
   if(item.state){row.append(batchDetails(item));}else{const info=batchNode('div');info.append(batchNode('strong',item.name),batchNode('p',item.status));row.append(info);}
@@ -608,6 +639,7 @@ for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) $('drop').add
 });
 const TIP_KEY='kalmargin.quick-export-tip.v1';
 function showQuickTip(){
+  if(lightMode)return;
   // A useful hint, not a forced configuration change. Show once per browser storage.
   try{if(localStorage.getItem(TIP_KEY)==='seen')return;localStorage.setItem(TIP_KEY,'seen');}catch{/* show once per page if storage unavailable */}
   $('quick-tip').hidden=false;
@@ -620,6 +652,7 @@ $('tip-focus').addEventListener('click',()=>{
   $('quick-tip').hidden=true;
 });
 loadPreferences();
+loadDisplayMode();
 showQuickTip();
 $('customer-aplus').checked=false;$('batch-aplus').checked=false;
 loadTarget();
