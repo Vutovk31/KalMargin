@@ -75,13 +75,14 @@ export function readWorkbook(XLSX, buffer, selectedSheet) {
 // Normalize only imported numeric cells; the exact calculation parser remains strict.
 const numericLabels = { price: 'Цена со скидкой', cost: 'Закупочная цена товара', qty: 'Кол-во', originalPrice: 'Цена без скидки', discountRub: 'Скидка руб', discountPct: 'Скидка %', sourceMargin: 'Маржа товара', lineTotal: 'Сумма' };
 function importedDecimal(value, key) {
-  try { return decimal(value); } catch (error) {
+  const retain = ['qty', 'discountPct', 'sourceMargin'].includes(key);
+  try { const raw = decimal(value); return retain ? value : exact(raw); } catch (error) {
     if (error.code !== 'PRECISION' || typeof value !== 'number' || !Number.isFinite(value)) throw error;
     const fixed = value.toFixed(6), delta = Math.abs(value - Number(fixed));
     // Absolute cap prevents loss of genuine extra precision at high magnitudes.
     const tolerance = Math.min(1e-8, Math.max(1e-9, 2 * Number.EPSILON * Math.abs(value)));
     // Reported source margin is a reference percentage, checked within 0.01 percentage points.
-    if (delta <= tolerance || key === 'sourceMargin') return decimal(fixed);
+    if (delta <= tolerance || key === 'sourceMargin') return exact(decimal(fixed));
     throw error;
   }
 }
@@ -100,7 +101,7 @@ export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
         const required = ['price', 'cost', 'qty'].includes(key);
         if (!required && (row[key] === undefined || row[key] === null || String(row[key]).trim() === '')) continue;
         try {
-          row[key] = exact(importedDecimal(row[key], key));
+          row[key] = importedDecimal(row[key], key);
         } catch (error) {
           throw new ValidationError(error.code || 'NUMBER', 'Колонка «' + numericLabels[key] + '»: ' + error.message);
         }

@@ -4,3 +4,5 @@ Version: 0.3.18 candidate.
 Evidence: v0.3.17 rejects numeric floating tails in price, quantity, source margin (synthetic reproduction). Original incident workbook not available; exact root cause not verified.
 Policy: strict BigInt core and 15/20/5% floors, RUB, whole-ruble +1 unchanged. Numeric cell tails bounded to 1e-8 absolute, true excess financial precision and text remain blocking. Source margin is a reference percentage and may be rounded to six decimals; existing 0.01 pp validation remains. Diagnostics show field/row, outer error stage. No production release before CI and owner UAT.
 Four targeted regression cases passed in isolated JS harness; Node test, browser, real incident and production acceptance still pending.
+
+CI first pass: lint PASS, 45/46 unit tests; compatibility regression (valid qty/percent type changed) fixed in follow-up commit. Added browser regression for normal and standalone entries, auto download and clipboard. CI rerun required.
