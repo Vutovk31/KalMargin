@@ -1,4 +1,4 @@
-import { ValidationError, decimal, exact } from './core.js?v=0.3.17';
+import { ValidationError, decimal, exact } from './core.js?v=0.3.18';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -72,6 +72,20 @@ export function readWorkbook(XLSX, buffer, selectedSheet) {
   return { records, errors, warnings, sheet: name, sheets: names };
 }
 
+// Normalize only imported numeric cells; the exact calculation parser remains strict.
+const numericLabels = { price: 'Цена со скидкой', cost: 'Закупочная цена товара', qty: 'Кол-во', originalPrice: 'Цена без скидки', discountRub: 'Скидка руб', discountPct: 'Скидка %', sourceMargin: 'Маржа товара', lineTotal: 'Сумма' };
+function importedDecimal(value, key) {
+  try { return decimal(value); } catch (error) {
+    if (error.code !== 'PRECISION' || typeof value !== 'number' || !Number.isFinite(value)) throw error;
+    const fixed = value.toFixed(6), delta = Math.abs(value - Number(fixed));
+    // Absolute cap prevents loss of genuine extra precision at high magnitudes.
+    const tolerance = Math.min(1e-8, Math.max(1e-9, 2 * Number.EPSILON * Math.abs(value)));
+    // Reported source margin is a reference percentage, checked within 0.01 percentage points.
+    if (delta <= tolerance || key === 'sourceMargin') return decimal(fixed);
+    throw error;
+  }
+}
+
 // Standard order exports already contain RUB, including decimal kopecks.
 // Never infer a money scale from magnitude or apply an implicit /100.
 export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
@@ -82,10 +96,14 @@ export function normalizeOrderMoney(imported, sourceUnit = 'rub') {
   for (const record of imported.records) {
     const row = {...record};
     try {
-      for (const key of ['price', 'cost', 'originalPrice', 'discountRub', 'lineTotal']) {
-        if (row[key] === undefined || row[key] === null || String(row[key]).trim() === '') continue;
-        const raw = decimal(row[key]);
-        row[key] = exact(raw);
+      for (const key of Object.keys(numericLabels)) {
+        const required = ['price', 'cost', 'qty'].includes(key);
+        if (!required && (row[key] === undefined || row[key] === null || String(row[key]).trim() === '')) continue;
+        try {
+          row[key] = exact(importedDecimal(row[key], key));
+        } catch (error) {
+          throw new ValidationError(error.code || 'NUMBER', 'Колонка «' + numericLabels[key] + '»: ' + error.message);
+        }
       }
       if (row.lineTotal !== undefined && row.lineTotal !== null && String(row.lineTotal).trim() !== '') {
         const total=decimal(row.lineTotal), price=decimal(row.price), qty=decimal(row.qty);

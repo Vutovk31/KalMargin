@@ -1,9 +1,9 @@
-import { calculate, calculateAdditionalDiscount, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.17';
-import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.17';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.17';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.17';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.17';
-import { exportFilename } from './naming.js?v=0.3.17';
+import { calculate, calculateAdditionalDiscount, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.18';
+import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.18';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.18';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.18';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.18';
+import { exportFilename } from './naming.js?v=0.3.18';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -222,7 +222,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.17', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.3.18', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -268,12 +268,15 @@ async function run() {
   const id = generation;
   busy = true;
   $('calc').disabled = true; $('calc').textContent = 'Обработка…';
+  let stage = 'Целевая маржинальность';
   try {
     // Validate target before allocating workbook memory.
     workspaceTarget($('target').value,$('customer-aplus').checked);
+    stage = 'Чтение файла';
     progress('Чтение файла…');
     const buffer = await readFileBuffer(file);
     if (id !== generation) return;
+    stage = 'Импорт Excel';
     progress('Обработка Excel…');
     const imported = normalizeOrderMoney(await parse(buffer, $('sheet').value, id));
     if (id !== generation) return;
@@ -286,6 +289,7 @@ async function run() {
       error('Найдено несколько подходящих листов. Выберите нужный и повторите расчёт.');
       return;
     }
+    stage = 'Расчёт';
     const meta={ file: file.name, sheet: imported.sheet, warnings: imported.warnings, customerAPlus:$('customer-aplus').checked };
     state = $('discount-mode').checked ? calculateAdditionalDiscount(imported.records,$('target').value,$('discount-amount').value,meta) : calculate(imported.records,$('target').value,meta);
     state.errors.push(...imported.errors);
@@ -295,14 +299,17 @@ async function run() {
       error('Экспорт заблокирован. Ошибок: ' + state.errors.length + '. ' + state.errors.slice(0, 30).map(x => `Строка ${x.sourceRow ?? '—'} [${x.errorCode}]: ${x.reason}`).join('\n') + (state.errors.length > 30 ? '\nПолный список — в диагностике.' : ''));
       return;
     }
+    stage = 'Проверка и отображение результата';
     render();
     progress('Расчёт завершён. Позиций: ' + state.out.length + (imported.compatibilityMode ? ' · режим совместимости.' : '.'));
     maybeAutoDownload();
     void recordHistory(state);
   } catch (e) {
     if (id !== generation) return;
-    state = { version: VERSION, rules: RULES, time: new Date().toISOString(), file: file.name, errors: [{ errorCode: e.code || 'IMPORT', reason: e.message }], out: [] };
-    error(e.message || 'Неизвестная ошибка расчёта.');
+    const reason = stage + ': ' + (e.message || 'Неизвестная ошибка расчёта.');
+    state = { version: VERSION, rules: RULES, time: new Date().toISOString(), file: file.name, errors: [{ errorCode: e.code || 'IMPORT', reason }], out: [] };
+    renderErrors();
+    error(reason);
   } finally { if (id === generation) { busy = false; $('calc').textContent = $('discount-mode').checked?'Рассчитать скидку':'Рассчитать маржинальность'; update(); } }
 }
 function renderErrors() {
