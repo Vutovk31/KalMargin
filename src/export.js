@@ -35,7 +35,12 @@ function legacyWorkbook(XLSX, state, eligible) {
   return wb;
 }
 export function resultBook(XLSX, state) {
-  return legacyWorkbook(XLSX, state, exportableRows(state));
+  const wb=legacyWorkbook(XLSX,state,exportableRows(state));
+  if(state.skuSummary){
+    const rows=[['Код товара','Запрошено, ₽','Количество','Минимальная цена, ₽','Итоговая цена, ₽','Скидка всего, ₽','Статус'],...state.skuSummary.items.map(x=>[x.code,x.requested,x.qty,x.minimum??'',x.final??'',x.applied,x.reason])];
+    const sh=XLSX.utils.aoa_to_sheet(rows);sh['!cols']=[{wch:24},{wch:20},{wch:16},{wch:22},{wch:22},{wch:22},{wch:56}];XLSX.utils.book_append_sheet(wb,sh,'Проверка скидок');
+  }
+  return wb;
 }
 // Optional manual recovery: retain the original price of excluded rows, never raise or discount them.
 export function fullOrderData(state) {
@@ -65,12 +70,12 @@ export function fullOrderBook(XLSX, state) {
 }
 export function diagnostics(state, { commercial = false, filename = false } = {}) {
   if (!state) throw new Error('Нет отчёта');
-  if (commercial && state.out?.length) { if(state.discountRequest!==undefined) assertExport(state); else assertPriceRows(state.out, state.target); }
+  if (commercial && state.out?.length) { if(state.discountRequest!==undefined||state.skuRequest!==undefined) assertExport(state); else assertPriceRows(state.out, state.target); }
   return JSON.stringify({ version: state.version, rules: state.rules, time: state.time, sheet: commercial ? state.sheet : undefined,
     file: filename ? state.file : undefined, target: commercial ? state.target : undefined,
     processed: state.out?.length || 0, rejected: state.errors?.length || 0,
     errors: (state.errors || []).map(x => ({ row: x.sourceRow, code: x.errorCode, sku: commercial ? x.code : undefined, input: commercial ? x.input : undefined, reason: commercial ? x.reason : undefined })),
     warnings: (state.warnings || []).map(x => ({ row: x.sourceRow, reason: commercial ? x.reason : undefined })),
     rows: commercial ? (state.out || []).map(x => ({ ...x })) : undefined,
-    summary: commercial ? state.summary : undefined }, null, 2);
+    skuSummary: commercial ? state.skuSummary : undefined, summary: commercial ? state.summary : undefined }, null, 2);
 }

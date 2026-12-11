@@ -1,4 +1,4 @@
-import { calculate, calculateAdditionalDiscount, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
+import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
 import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.19';
 import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.19';
 import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.19';
@@ -22,22 +22,22 @@ const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
 const TARGET_KEY = 'kalmargin.target.v1';
 const HISTORY_KEY = 'kalmargin.history-enabled.v1';
 let historyEpoch = 0, batchBusy = false, batchGeneration = 0, batchItems = [];
-const views=['single','mass','discount','history'];
+const views=['single','mass','discount','sku','history'];
 let activeView='single';
 let lightMode=false;
 const DISPLAY_KEY='kalmargin.display-mode.v1';
 function setDisplayMode(mode,persist=true){
-  if(busy||batchBusy||worker){$('display-mode').value=lightMode?'light':'normal';return;}
+  if(busy||batchBusy||worker){$('display-mode').checked=lightMode;return;}
   lightMode=mode==='light';
   document.body.classList.toggle('light-mode',lightMode);
-  $('display-mode').value=lightMode?'light':'normal';
-  $('display-mode-note').textContent=lightMode?'Light: без анимаций, истории и пакетного интерфейса. До 50 строк на экране; Excel содержит весь результат.':'Обычная версия: все рабочие разделы и аналитика.';
+  $('display-mode').checked=lightMode;
+  $('display-mode-note').textContent=lightMode?'Lite включён · только разовая скидка':'Lite выключен · полный функционал';
   if(persist){try{localStorage.setItem(DISPLAY_KEY,lightMode?'light':'normal');}catch{/* session only */}}
   if(lightMode){
     ++historyEpoch;
     $('quick-tip').hidden=true;
     empty('history-list');$('history-overview').textContent='';empty('batch-list');empty('scenario-body');
-    if(activeView==='mass'||activeView==='history')showView($('discount-mode').checked?'discount':'single');
+    if(activeView!=='single')showView('single');
   }else{
     if(batchItems.length)renderBatch();
     if(persist&&historyEnabled())void refreshHistory();
@@ -48,7 +48,7 @@ function loadDisplayMode(){
   let saved='normal';try{saved=localStorage.getItem(DISPLAY_KEY)||'normal';}catch{/* default */}
   setDisplayMode(saved,false);
 }
-$('display-mode').addEventListener('change',()=>setDisplayMode($('display-mode').value));
+$('display-mode').addEventListener('change',()=>setDisplayMode($('display-mode').checked?'light':'normal'));
 function syncCustomerPolicy(batch=false){
   const check=$(batch?'batch-aplus':'customer-aplus'), target=$(batch?'batch-target':'target');
   target.min=check.checked?'5':'15';
@@ -63,9 +63,15 @@ function setDiscountMode(on){
   if(changed)invalidate();
 }
 function showView(view){
-  if(!views.includes(view)||(lightMode&&(view==='mass'||view==='history')))return;
-  const shared=view==='single'||view==='discount';
-  if(shared)setDiscountMode(view==='discount');
+  if(!views.includes(view)||(lightMode&&view!=='single'))return;
+  const shared=['single','discount','sku'].includes(view);
+  if(shared){
+    const wasSku=!$('sku-field').hidden,nextSku=view==='sku';
+    setDiscountMode(view==='discount');
+    $('sku-field').hidden=!nextSku;
+    if(nextSku)$('target-label').textContent='Минимальная маржинальность (%)';
+    if(wasSku!==nextSku)invalidate();
+  }
   if(view===activeView)return;
   for(const id of views){
     const active=id===view, button=$('nav-'+id);
@@ -131,12 +137,14 @@ function restoreCalculation(entry) {
   const restored = restoreEntry(entry);
   workspaceTarget(restored.target,restored.customerAPlus===true);
   choose(null); $('file').value = ''; $('search').value = ''; $('only-risk').checked = false;
-  setDiscountMode(restored.discountRequest!==undefined); $('discount-amount').value=restored.discountRequest??'';
+  const restoredView=restored.skuRequest?'sku':restored.discountRequest!==undefined?'discount':'single';
+  showView(restoredView); $('discount-amount').value=restored.discountRequest??'';
+  if(restored.skuRequest){$('sku-input-mode').value=restored.skuRequest.mode;$('sku-input').value=restored.skuRequest.items.map(x=>x.code+'\t'+x.value).join('\n');}
   $('customer-aplus').checked=restored.customerAPlus===true;syncCustomerPolicy();
   $('target').value = restored.target; rememberTarget();
   $('filename').textContent = 'История: ' + (entry.order || 'расчёт без номера');
   state = restored; autoDownloaded = true;
-  render(); showView(restored.discountRequest!==undefined?'discount':'single'); progress('Расчёт восстановлен из истории. Excel доступен для ручного скачивания.');
+  render(); progress('Расчёт восстановлен из истории. Excel доступен для ручного скачивания.');
   update();
 }
 async function setHistoryEnabled() {
@@ -189,7 +197,7 @@ function invalidate() {
   worker?.terminate(); worker = null;
   pendingReject?.(new Error('Операция отменена')); pendingReject = null;
   state = null; $('bottom-export-status').textContent=''; $('results').classList.add('hidden'); $('row-errors').classList.add('hidden'); $('accept-risk').checked = false;
-  $('calc').textContent = $('discount-mode').checked?'Рассчитать скидку':'Рассчитать маржинальность';
+  $('calc').textContent = $('discount-mode').checked||!$('sku-field').hidden?'Рассчитать скидку':'Рассчитать маржинальность';
   $('discount-report').hidden=true;
   $('risk-control').classList.add('hidden');
   for (const id of ['download', 'csv', 'copy', 'download-bottom', 'copy-bottom']) $(id).disabled = true;
@@ -318,7 +326,7 @@ async function run() {
     }
     stage = 'Расчёт';
     const meta={ file: file.name, sheet: imported.sheet, warnings: imported.warnings, customerAPlus:$('customer-aplus').checked };
-    state = $('discount-mode').checked ? calculateAdditionalDiscount(imported.records,$('target').value,$('discount-amount').value,meta) : calculate(imported.records,$('target').value,meta);
+    state = !$('sku-field').hidden ? calculateSkuDiscount(imported.records,$('target').value,parseSkuRequest($('sku-input').value,$('sku-input-mode').value),meta) : $('discount-mode').checked ? calculateAdditionalDiscount(imported.records,$('target').value,$('discount-amount').value,meta) : calculate(imported.records,$('target').value,meta);
     state.errors.push(...imported.errors);
     if (!state.out.length && !state.errors.length) state.errors.push({ errorCode: 'EMPTY', reason: 'Нет строк с товарами' });
     if (state.errors.length) {
@@ -337,7 +345,7 @@ async function run() {
     state = { version: VERSION, rules: RULES, time: new Date().toISOString(), file: file.name, errors: [{ errorCode: e.code || 'IMPORT', reason }], out: [] };
     renderErrors();
     error(reason);
-  } finally { if (id === generation) { busy = false; $('calc').textContent = $('discount-mode').checked?'Рассчитать скидку':'Рассчитать маржинальность'; update(); } }
+  } finally { if (id === generation) { busy = false; $('calc').textContent = $('discount-mode').checked||!$('sku-field').hidden?'Рассчитать скидку':'Рассчитать маржинальность'; update(); } }
 }
 function renderErrors() {
   empty('error-list');
@@ -371,9 +379,13 @@ function renderTable() {
 function render() {
   const s = state.summary;
   const discount=state.discountSummary;
-  $('scenario-details').hidden=!!discount||lightMode;
-  $('discount-report').hidden=!discount;
+  $('scenario-details').hidden=!!discount||!!state.skuSummary||lightMode;
+  $('discount-report').hidden=!discount&&!state.skuSummary;
   if(discount) $('discount-report').textContent='Запрошено: '+money(discount.requested)+' · применено: '+money(discount.applied)+' · не распределено: '+money(discount.remaining)+' · доступный запас после расчёта: '+money(discount.available)+'. Цены без изменения не выгружаются.';
+  if(state.skuSummary){
+    const items=state.skuSummary.items,ok=items.filter(x=>x.final!==null).length;
+    $('discount-report').textContent='Поартикулярная скидка: '+ok+' из '+items.length+' кодов; всего '+money(state.skuSummary.applied)+'. '+items.filter(x=>x.status!=='applied').slice(0,30).map(x=>x.code+': '+x.reason).join('; ')+(items.filter(x=>x.status!=='applied').length>30?' … остальные — в листе «Проверка скидок».':'')+(state.skuSummary.complete?'':' Автовыгрузка отключена; проверьте и скачайте вручную.');
+  }
   if(!lightMode){
   const whole=orderMetrics(state);
   $('whole-before').textContent=money(whole.before); $('whole-after').textContent=money(whole.after); $('whole-discount').textContent=money(whole.discount); $('whole-margin').textContent=whole.margin===null?'—':pct(whole.margin); $('whole-discount-pct').textContent=pct(whole.discountPercent);
@@ -538,7 +550,7 @@ function syncExport() {
   const eligible = state?.out.filter(x => !x.belowTarget).length || 0;
   for (const id of ['download', 'csv', 'copy', 'download-bottom', 'copy-bottom']) $(id).disabled = !canExport();
   $('show-excluded').classList.toggle('hidden', !state?.out.some(x => x.belowTarget));
-  const partial = !state?.discountSummary && !!state?.out.some(x => !x.belowTarget) && !!state?.out.some(x => x.belowTarget);
+  const partial = !state?.discountSummary && !state?.skuSummary && !!state?.out.some(x => !x.belowTarget) && !!state?.out.some(x => x.belowTarget);
   $('full-order').classList.toggle('hidden', !partial);
   $('full-order-note').classList.toggle('hidden', !partial);
   $('full-order').disabled = true;
@@ -550,11 +562,11 @@ function syncExport() {
     } catch (e) { $('full-order-note').textContent = e.message; }
   }
   $('export-note').classList.toggle('no-export', !eligible);
-  if(state?.discountSummary && !eligible){$('export-note').textContent='Нет изменённых цен: проверьте сумму скидки, доступный запас и целорублёвый шаг.';return;}
+  if((state?.discountSummary||state?.skuSummary) && !eligible){$('export-note').textContent='Нет изменённых цен: проверьте сумму скидки, доступный запас и целорублёвый шаг.';return;}
   $('export-note').textContent = !eligible ? 'В экспорт: 0 из ' + (state?.out.length || 0) + '. Для достижения выбранной маржи каждой позиции нужна целая цена выше исходной. Повышение запрещено. Проверьте исключённые позиции или уменьшите цель в пределах правил категории клиента.' : requiresReview() && !approved() ? 'Проверьте предупреждения (например, повторные коды). Экспорт: ' + eligible + ' позиций после подтверждения.' : 'К экспорту: ' + eligible + ' из ' + state.out.length + ' позиций. Исключено: ' + (state.out.length - eligible) + '. Цены округлены вверх до целого рубля.' + (requiresReview() && $('auto-approve').checked ? ' Предупреждения подтверждены автоматически.' : '');
 }
 function maybeAutoDownload() {
-  if (!$('auto-download').checked || autoDownloaded || !canExport() || (state?.discountSummary && state.discountSummary.remaining!=='0')) return;
+  if (!$('auto-download').checked || autoDownloaded || !canExport() || (state?.discountSummary && state.discountSummary.remaining!=='0') || (state?.skuSummary&&!state.skuSummary.complete)) return;
   try { downloadResult(); autoDownloaded = true; }
   catch (e) { $('export-note').textContent = 'Автоскачивание не удалось: ' + e.message + '. Используйте кнопку Excel.'; }
 }
@@ -587,6 +599,8 @@ $('target').addEventListener('input', () => { invalidate(); rememberTarget(); })
 $('customer-aplus').addEventListener('change',()=>{syncCustomerPolicy();invalidate();});
 $('batch-aplus').addEventListener('change',()=>{syncCustomerPolicy(true);batchItems=[];$('batch-export-status').textContent='Категория клиента изменена. Выполните новый расчёт.';renderBatch();update();});
 $('discount-amount').addEventListener('input',invalidate);
+$('sku-input').addEventListener('input',invalidate);
+$('sku-input-mode').addEventListener('change',invalidate);
 $('sheet').addEventListener('change', invalidate);
 $('error-search').addEventListener('input', renderErrors);
 $('search').addEventListener('input', () => state && renderTable());
@@ -625,7 +639,7 @@ $('history-clear').addEventListener('click', async () => {
 window.addEventListener('storage', e => { if (e.key === HISTORY_KEY || e.key === null) { try { $('history-enabled').checked = localStorage.getItem(HISTORY_KEY) === 'yes'; } catch { $('history-enabled').checked = false; } void refreshHistory(); } });
 window.addEventListener('focus', () => { if (historyEnabled()) void refreshHistory(); });
 $('reset').addEventListener('click', () => {
-  $('customer-aplus').checked=false;syncCustomerPolicy();$('discount-amount').value='';
+  $('customer-aplus').checked=false;syncCustomerPolicy();$('discount-amount').value='';$('sku-input').value='';
   choose(null); $('target').value = DEFAULT_TARGET; rememberTarget(); $('file').value = ''; $('search').value = ''; $('error-search').value = '';
   $('only-risk').checked = false; $('commercial').checked = false; $('include-file').checked = false;
 });

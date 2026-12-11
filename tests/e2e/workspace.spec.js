@@ -117,7 +117,7 @@ test('compact desktop fits primary controls at normal scale without horizontal o
 
 test('A+ and dedicated fixed discount workspace with Excel parity',async({page,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.goto('/');
- expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-history']);
+ expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-sku','nav-history']);
  await page.locator('#nav-discount').click();await expect(page.locator('#discount-field')).toBeVisible();await expect(page.locator('#nav-discount')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#customer-aplus')).not.toBeChecked();await page.locator('#customer-aplus').check();await expect(page.locator('#target')).toHaveAttribute('min','5');
  await page.locator('#auto-download').uncheck();await page.locator('#target').fill('5');await page.locator('#discount-amount').fill('50');
