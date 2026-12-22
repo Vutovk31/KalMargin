@@ -26,7 +26,7 @@ for(const path of ['/','/KalMargin.html'])test('Light mode reduces DOM but retai
  await expect(page.locator('#scenario-details')).toBeHidden();
  const download=async()=>{const pending=page.waitForEvent('download');await page.locator('#download').click();return XLSX.read(await readFile(await(await pending).path()),{type:'buffer'}).Sheets['Результат'];};
  const light=await download();expect(light['!ref']).toBe('A1:C121');expect(light.B121.v).toBe(119);
- await page.locator('#copy').click();
+ await page.locator('#view-single #copy').click();
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('sku-119\t119\t');
  await page.locator('#display-mode').uncheck();
  await expect(page.locator('#nav-mass')).toBeVisible();
