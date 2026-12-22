@@ -1,4 +1,4 @@
-import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
+import { calculateRow, protectedBrand, calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
 import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.19';
 import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.19';
 import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.19';
@@ -22,7 +22,7 @@ const SETTINGS_KEY = 'kalmargin.export-preferences.v1';
 const TARGET_KEY = 'kalmargin.target.v1';
 const HISTORY_KEY = 'kalmargin.history-enabled.v1';
 let historyEpoch = 0, batchBusy = false, batchGeneration = 0, batchItems = [];
-const views=['single','mass','discount','sku','history'];
+const views=['single','mass','discount','sku','history','manage'];
 let activeView='single';
 let lightMode=false;
 const DISPLAY_KEY='kalmargin.display-mode.v1';
@@ -77,7 +77,7 @@ function showView(view){
     const active=id===view, button=$('nav-'+id);
     button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));
   }
-  for(const id of ['single','mass','history']){
+  for(const id of ['single','mass','history','manage']){
     const active=id==='single'?shared:id===view, panel=$('view-'+id);
     panel.hidden=!active;panel.classList.toggle('view-enter',active);
   }
@@ -711,3 +711,94 @@ startHistory();
   sync();
 })();
 
+
+// Interactive order discount workspace, isolated from the classic forms.
+;(()=>{
+const host=document.getElementById('km'),root=host.attachShadow({mode:'open'});root.innerHTML=document.getElementById('kmtemplate').innerHTML;
+const $=id=>root.getElementById(id),fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2}),money=n=>fmt(n)+' ₽',round=n=>Math.round(n*100)/100,esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),C={calculateRow,protectedBrand},XLSX=window.XLSX;
+const demo=[['10003142','Перфоратор SDS-plus',4,12500,8250],['10004651','Набор ключей Gigant',8,3950,2450],['10005108','Кабель ВВГнг 3×2,5',100,125,110],['10006329','Дрель аккумуляторная',5,13900,9680],['10007953','Диск отрезной Inforce',100,85,47],['10008024','Ящик для инструмента',6,2150,1540],['10009410','Удлинитель 30 м',3,5100,3550]].map(([code,name,qty,price,cost])=>({code,name,qty,price,cost}));
+let data=[],file='',warnings=[],locks={},mode='rub',value=0,last=[],rows=[],total=0,base=0,limit=0,buffer,valid=false,seq=0;
+const sum=f=>rows.reduce((s,r)=>s+f(r),0),fixed=r=>Object.hasOwn(locks,r.i),discount=r=>(r.p-r.next)*r.q;
+function error(msg=''){$('error').hidden=!msg;$('error').textContent=msg}
+function snapshot(){return JSON.stringify([locks,mode,value,...['floor','brand','delivery'].map(k=>$(k).value)])}
+let current;
+function remember(){if(current&&current!==snapshot()){last.push(current);if(last.length>30)last.shift()}current=snapshot();$('undo').disabled=!last.length}
+function draw(){
+if(!data.length)return;
+valid=false;$('save').disabled=$('copy').disabled=true;
+try{
+for(const k of ['floor','brand','delivery'])if(!$(k).value||!$(k).checkValidity())throw Error('Проверьте пороги маржи и стоимость доставки. Минимум для товаров 15% (А+ 5%), для защищённых брендов 20%.');
+const floor=+$('floor').value,brand=Math.max(floor,+$('brand').value),delivery=+$('delivery').value;
+rows=data.map((a,i)=>{
+let b=C.calculateRow({...a,customerAPlus:$('aplus').checked,shortened:/сокращ[её]нн/i.test(file)},C.protectedBrand(a)&&!$('aplus').checked?brand:floor);
+let p=+b.price,q=+b.qty,min=b.belowTarget?p:b.final;
+return {...b,i,p,q,min,next:locks[i]??p,cap:(p-min)*q,off:+b.priceOffset}
+});
+total=sum(r=>r.p*r.q);
+let net=total-sum(r=>r.off*r.q),cost=sum(r=>+r.cost*r.q)+delivery;
+if(!(net>0)||total>1e12)throw Error('Проверьте базу расчёта или сумму заказа.');
+let bad=rows.some(r=>fixed(r)&&r.next<r.min||r.next>r.p),free=rows.filter(r=>!fixed(r)&&r.cap>0);
+base=sum(discount);
+let pool=free.reduce((s,r)=>s+r.cap,0),orderCap=Math.max(0,net-cost/(1-floor/100));
+limit=Math.min(base+pool,orderCap);
+let want=mode==='max'?limit:mode==='budget'?Math.max(0,total-value):mode==='pct'?total*value/100:value;
+let target=Math.max(0,Math.min(want,limit)-base);
+for(let r of free)r.next=Math.max(r.min,Math.min(r.p,Math.ceil(r.p-target*r.cap/pool/r.q-1e-8)));
+let left=target-(sum(discount)-base);
+for(let r of free){let d=Math.max(0,Math.min(r.next-r.min,Math.floor((left+1e-8)/r.q)));if(!Number.isInteger(r.next))d=Math.max(0,r.next-Math.max(r.min,Math.ceil(r.next-left/r.q-1e-8)));if(d>0){r.next-=d;left-=d*r.q}}
+let taken=sum(discount),after=total-taken,income=net-taken-cost,margin=100*income/(net-taken),below=rows.filter(r=>r.belowTarget).length;
+for(let r of rows)r.margin=100*(1-r.cost/(r.next-r.off));
+let blocked=bad||margin<floor-1e-8||warnings.length>0||rows.some(r=>r.basisMode==='assumed-short');
+if(mode==='max'&&!blocked)limit=taken;
+let delta=mode==='budget'?after-value:mode==='max'?0:want-taken;
+let status=bad?'Фиксированная цена ниже нового порога. Снимите фиксацию или сбросьте скидки.':margin<floor-1e-8?'Маржа заказа ниже порога. Проверьте доставку и фиксированные цены.':warnings.length?'Нужна проверка файла в классическом режиме. '+warnings[0].reason:blocked?'Не подтверждена база цены. Проверьте файл в классическом режиме.':delta>.004?'До цели не хватает '+money(delta)+(want>limit+.004?' из-за лимита скидки.':' из-за округления и количества.') :want<base-.004?'Фиксированные цены уже дают скидку '+money(base)+'.':'Скидка в пределах расчётного лимита.';
+if(below)status+=' Без снижения цены из-за порога или запаса в 1 ₽ — '+below+' поз.';
+$('status').textContent=status;$('status').className='note '+(blocked?'err':below||delta>.004||want<base-.004?'warn':'');
+$('stats').innerHTML=[['К оплате',money(after),'Было '+money(total)],['Скидка',money(taken),fmt(taken/total*100)+'% от заказа'],['Маржа заказа',fmt(margin)+'%',money(income)+' дохода'],['Можно снизить ещё',money(Math.max(0,limit-taken)),'Расчётный минимум '+money(total-limit)]].map(([a,b,c])=>'<div><label>'+a+'</label><b>'+b+'</b><small>'+c+'</small></div>').join('');
+$('ds').textContent='Доставка '+money(delivery)+($('aplus').checked?'  ·  А+ от '+fmt(floor):'  ·  Защищённые бренды от '+fmt(brand))+'%  ·  Настройки и формула';
+$('low').textContent='Зафиксировано '+money(base);$('high').textContent='Лимит '+money(limit);
+Object.assign($('slider'),{min:base,max:Math.max(base,limit),value:taken,disabled:limit<=base});
+for(let [k,n] of Object.entries({rub:taken,pct:taken/total*100,budget:after}))if(root.activeElement!==$(k))$(k).value=round(mode===k?value:n);
+$('count').textContent='Товары · '+rows.length;table();
+valid=!blocked&&taken>0;$('save').disabled=$('copy').disabled=!valid;
+$('hint').textContent=blocked?'Экспорт заблокирован до проверки':'Изменено '+rows.filter(r=>discount(r)>0).length+' из '+rows.length+' · Введите цену, чтобы закрепить её';
+remember()
+}catch(e){$('stats').innerHTML='';$('rows').innerHTML='';$('status').textContent=e.message;$('status').className='note err';$('hint').textContent='Проверьте данные';rows=[]}
+}
+function table(){
+const q=$('find').value.trim().toLowerCase(),f=$('filter').selectedIndex;
+$('rows').innerHTML=rows.filter(r=>(r.code+' '+(r.name||'')).toLowerCase().includes(q)&&[true,discount(r)>0,!r.cap,fixed(r)][f]).map(r=>`<tr><td>${esc(r.name||r.brand||r.code)}<small>${esc(r.code)} · ${r.effectiveTarget}% мин.</small></td><td>${fmt(r.q)}</td><td>${fmt(r.p)}</td><td>${r.belowTarget?'—':fmt(r.min)}</td><td><input aria-label="Цена строки ${r.i+1}" type="number" data-price="${r.i}" value="${r.next}" min="${r.min}" max="${r.p}" ${!r.cap?'disabled':''}></td><td class="${r.margin<r.effectiveTarget?'warn':'green'}">${fmt(r.margin)}%</td><td>${fmt(discount(r))}</td><td><button class="${fixed(r)?'primary':''}" data-lock="${r.i}">${fixed(r)?'Снять':'Закрепить'}</button></td></tr>`).join('')||'<tr><td>Нет совпадений</td></tr>'
+}
+function setMode(k,n){mode=k;value=n;draw()}
+$('rows').onchange=e=>{let i=e.target.dataset.price,r=rows[i],n=+e.target.value;if(!r)return;if(!e.target.value||n<r.min||n>r.p||(n!==r.p&&!Number.isInteger(n))){e.target.value=r.next;$('hint').textContent='Введите целую цену от '+r.min+' до '+Math.floor(r.p)+' ₽';return}let d=sum(discount)+(r.next-n)*r.q;locks[i]=n;setMode('rub',d)};
+$('rows').onclick=e=>{let i=e.target.dataset.lock;if(i==null||!rows[i])return;let r=rows[i];if(fixed(r))delete locks[i];else locks[i]=r.next;setMode('rub',sum(discount))};
+$('find').oninput=$('filter').onchange=table;
+for(let k of ['rub','pct','budget','slider'])$(k).oninput=()=>{let el=$(k);if(el.value===''||!el.checkValidity()&&k!=='slider'){valid=false;$('save').disabled=$('copy').disabled=true;$('status').textContent='Проверьте введённое значение.';return}setMode(k==='slider'?'rub':k,+el.value)};
+for(let k of ['floor','brand','delivery'])$(k).oninput=draw;
+$('pickup').onclick=()=>{$('delivery').value=0;draw()};
+$('max').onclick=()=>setMode('max',0);
+$('reset').onclick=()=>{locks={};setMode('rub',0)};
+$('undo').onclick=()=>{if(!last.length)return;current=last.pop();[locks,mode,value,$('floor').value,$('brand').value,$('delivery').value]=JSON.parse(current);draw()};
+$('aplus').onchange=()=>{
+ const yes=$('aplus').checked;
+ $('floor').min=yes?5:15;$('floor').value=yes?5:15;$('brand').disabled=yes;
+ last=[];current=null;locks={};setMode('rub',0)
+};
+function start(records,name,w=[],amount=0){data=records;file=name;warnings=w;locks={};last=[];current=null;$('filter').selectedIndex=0;$('find').value='';$('delivery').value=0;$('floor').value=15;$('brand').value=20;$('brand').disabled=false;$('aplus').checked=false;$('floor').min=15;$('filename').textContent=file;error();setMode('rub',amount)}
+$('sample').onclick=()=>{seq++;$('sheet').hidden=true;start(demo,'Демонстрационный заказ',[],12500)};
+function parse(name){
+try{let x=normalizeOrderMoney(readWorkbook(XLSX,buffer,name));
+if(!x.records){$('sheet').hidden=false;$('sheet').replaceChildren(new Option('Выберите лист',''),...x.sheets.map(s=>new Option(s,s)));return}
+if(x.errors.length||!x.records.length)throw Error(x.errors[0]?.reason||'Нет товаров');
+$('sheet').hidden=true;start(x.records,file,x.warnings.filter(w=>w.reason!=='Итоговая строка исключена'))
+}catch(e){error(e.message)}}
+async function load(f){if(!f)return;let id=++seq;$('sheet').hidden=true;error();data=[];rows=[];$('hint').textContent='';$('undo').disabled=true;locks={};last=[];current=null;$('stats').innerHTML=$('rows').innerHTML='';$('filename').textContent=file=f.name;$('status').textContent='Выберите корректный файл или лист';$('count').textContent='Товары';valid=false;$('save').disabled=$('copy').disabled=true;
+try{if(f.size>5242880)throw Error('Файл должен быть меньше 5 МБ');let b=await f.arrayBuffer();if(seq!==id)return;buffer=b;parse()}catch(e){error(e.message)}}
+$('sheet').onchange=()=>{if($('sheet').value)parse($('sheet').value)};
+$('open').onclick=()=>$('upload').click();$('upload').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+host.ondragover=e=>e.preventDefault();host.ondrop=e=>{e.preventDefault();e.stopPropagation();load(e.dataTransfer.files[0])};
+const result=()=>rows.filter(r=>discount(r)>0).map(r=>[String(r.code).replace(/^[=+@-]/,"'$&").replace(/[\r\n\t]/g,' '),r.next]);
+$('copy').onclick=async()=>{if(!valid)return;let s=result().map(x=>x.join('\t')).join('\n');try{await navigator.clipboard.writeText(s);$('hint').textContent='Скопировано строк · '+result().length}catch{window.prompt('Скопируйте строки',s)}};
+$('save').onclick=()=>{if(!valid)return;let b=XLSX.utils.book_new(),sh=XLSX.utils.aoa_to_sheet([['Код товара','Цена итог','Маржа итог (%)'],...rows.filter(r=>discount(r)>0).map(r=>[r.code,r.next,r.margin/100])]);sh['!cols']=[{wch:22},{wch:18},{wch:20}];for(let k in sh)if(/^C\d+$/.test(k)&&k!=='C1')sh[k].z='0.00%';XLSX.utils.book_append_sheet(b,sh,'Скидки');XLSX.writeFile(b,'KalMargin_'+(data===demo?'DEMO':'result')+'.xlsx')};
+$('sample').click()
+})();
