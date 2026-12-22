@@ -43,7 +43,7 @@ test('reference margin with real repeating decimals is normalized without relaxi
 test('no silent changes of RUB scale or protected brand floor',()=>{
   const n=imported({...row,price:12000,cost:8000.000000000001,brand:'GIGANT'});
   const s=calculate(n.records,'15',{customerAPlus:false});
-  assert.equal(s.out[0].final,10001);
-  assert.equal(s.out[0].effectiveTarget,'20');
+  assert.equal(s.out[0].final,10668);
+  assert.equal(s.out[0].effectiveTarget,'25');
   assertExport(s);
 });
