@@ -64,24 +64,24 @@ test('brand floors, higher user targets, whole rubles and export eligibility', (
   for (const input of [{ brand: 'gigant' }, { name: 'Inforce Инструмент' }, { brand: 'other', name: 'GIGANT Лом' }]) {
     for (const target of ['0', '15', '20', '25']) {
       const r = calculateRow({ ...row('1467.99', '1045', '1'), ...input }, target);
-      assert.equal(r.effectiveTarget, target === '25' ? '25' : '20');
-      assert.equal(r.final, target === '25' ? 1395 : 1308);
+      assert.equal(r.effectiveTarget, '25');
+      assert.equal(r.final, 1395);
       assert.equal(r.belowTarget, false);
     }
   }
   assert.equal(calculateRow({ ...row(), name: 'GIGANTIC tool' }, '15').effectiveTarget, '15');
   const s = calculate([{ ...row('1818', '1601.34', '1'), code: 'ordinary' }, { ...row('1467', '1045', '1'), name: 'Gigant Лом' }], '15');
   assert.equal(s.out[0].belowTarget, true);
-  assert.equal(s.summary.sum, '1308'); assert.equal(s.summary.cost, '1045');
+  assert.equal(s.summary.sum, '1395'); assert.equal(s.summary.cost, '1045');
   assert.equal(s.summary.before, '1467');
   const boundary = calculateRow({ ...row('100', '80.000001', '1'), brand: 'INFORCE' }, '15');
   assert.equal(boundary.belowTarget, true); // Do not use rounded display percentages.
 });
 
 test('ceil + 1: VMT boundary and no price increase', () => {
-  for (const [cost, final] of [['1709.336', 2138], ['4554.688', 5695], ['8000', 10001]]) {
+  for (const [cost, final] of [['1709.336', 2281], ['4554.688', 6074], ['8000', 10668]]) {
     const r = calculateRow({ ...row('12000', cost, '1'), name: 'Gigant tool' }, '15');
-    assert.equal(r.effectiveTarget, '20'); assert.equal(r.final, final); assert.equal(r.belowTarget, false);
+    assert.equal(r.effectiveTarget, '25'); assert.equal(r.final, final); assert.equal(r.belowTarget, false);
   }
   const exactFloor = calculateRow({ ...row('10000', '8000', '1'), brand: 'INFORCE' }, '15');
   assert.equal(exactFloor.final, 10000); assert.equal(exactFloor.belowTarget, true);
@@ -92,13 +92,13 @@ test('ceil + 1: VMT boundary and no price increase', () => {
 test('price basis adjustment is added before rounding, not as an arbitrary buffer', () => {
   const input = { ...row('1006', '400.12', '1'), originalPrice: '1000', discountRub: '0', discountPct: '0', sourceMargin: '59.99', brand: 'INFORCE' };
   const r = calculateRow(input, '15');
-  assert.equal(r.priceOffset, '6'); assert.equal(r.final, 508);
-  assert.ok(r.finalMargin >= 20); assert.equal(r.basisMode, 'verified');
+  assert.equal(r.priceOffset, '6'); assert.equal(r.final, 541);
+  assert.ok(r.finalMargin >= 25); assert.equal(r.basisMode, 'verified');
   const s = calculate([input], '15');
-  assert.equal(s.summary.priceOffsetTotal, '6'); assert.equal(s.summary.profit, '101.88');
+  assert.equal(s.summary.priceOffsetTotal, '6'); assert.equal(s.summary.profit, '134.88');
   assertExport(s);
   const discounted = calculateRow({ ...input, price: '906', discountRub: '100', discountPct: '10', sourceMargin: '55.54' }, '15');
-  assert.equal(discounted.priceOffset, '6'); assert.equal(discounted.final, 508);
+  assert.equal(discounted.priceOffset, '6'); assert.equal(discounted.final, 541);
   assert.throws(() => calculateRow({ ...input, sourceMargin: '10' }, '15'), /не подтверждает/);
   assert.throws(() => calculateRow({ ...input, discountRub: '100', sourceMargin: '' }, '15'), /нужна колонка/);
   const excluded = calculateRow({ ...input, price: '505', originalPrice: '499', sourceMargin: '19.82' }, '15');
@@ -107,11 +107,11 @@ test('price basis adjustment is added before rounding, not as an arbitrary buffe
 
 test('expanded protected brand list and exact price floors',()=>{
  for(const brand of ['GIGANT','INFORCE','Kendo','Grizzly','AEG','Ryobi','KEYANG','Kiang','КЕЯНГ','ATLET','Атлет','VOLTFACE','ВсеИнструменты.ру','VseInstrumenti.ru']){
-  const r=calculateRow({code:'test',qty:1,price:200,cost:93.42,brand},'15');assert.equal(r.effectiveTarget,'20',brand);assert.equal(r.final,118,brand);assert.ok(r.finalMargin>=20,brand);assert.equal(calculateRow({...r,brand},'25').effectiveTarget,'25');
+  const r=calculateRow({code:'test',qty:1,price:200,cost:93.42,brand},'15');assert.equal(r.effectiveTarget,'25',brand);assert.equal(r.final,126,brand);assert.ok(r.finalMargin>=25,brand);assert.equal(calculateRow({...r,brand},'25').effectiveTarget,'25');
  }
- const k=calculateRow({code:'33174768',qty:30,price:111.18,cost:93.42},'15');assert.equal(k.effectiveTarget,'20');assert.equal(k.requiredPrice,'118');assert.equal(k.belowTarget,true);
+ const k=calculateRow({code:'33174768',qty:30,price:111.18,cost:93.42},'15');assert.equal(k.effectiveTarget,'25');assert.equal(k.requiredPrice,'126');assert.equal(k.belowTarget,true);
  assert.equal(calculateRow({code:'other',qty:1,price:200,cost:93.42,name:'ATLETIC tool'},'15').effectiveTarget,'15');
- const offset=calculateRow({code:'k',qty:1,price:150.18,cost:93.42,brand:'KENDO',originalPrice:150,discountRub:0,discountPct:0},'15');assert.equal(offset.final,118);assert.ok(offset.finalMargin>=20);
+ const offset=calculateRow({code:'k',qty:1,price:150.18,cost:93.42,brand:'KENDO',originalPrice:150,discountRub:0,discountPct:0},'15');assert.equal(offset.final,126);assert.ok(offset.finalMargin>=25);
 });
 
 test('shortened price basis uses independently verified margin, not silent fallback',()=>{
@@ -123,7 +123,7 @@ test('shortened price basis uses independently verified margin, not silent fallb
 test('shortened no-margin source is calculated with explicit assumption warning',()=>{
  const input={code:'k',qty:1,price:150,cost:90,originalPrice:200,discountRub:0,brand:'KENDO'};
  const s=calculate([input],'15',{file:'Сокращенная_товарная_часть_заказа_2612-150681-59250.xls'});
- assert.equal(s.errors.length,0);assert.equal(s.out[0].final,114);assert.equal(s.out[0].effectiveTarget,'20');assert.equal(s.out[0].basisMode,'assumed-short');assert.equal(s.warnings[0].kind,'ASSUMED_SHORT');assertExport(s);
+ assert.equal(s.errors.length,0);assert.equal(s.out[0].final,121);assert.equal(s.out[0].effectiveTarget,'25');assert.equal(s.out[0].basisMode,'assumed-short');assert.equal(s.warnings[0].kind,'ASSUMED_SHORT');assertExport(s);
  assert.equal(calculate([input],'15',{file:'ordinary.xls'}).errors.length,1);
 });
 
@@ -161,10 +161,10 @@ test('duplicate SKU receives one common price, conflicting source prices stay un
  assertExport(s);
 });
 
-test('explicit customer category enforces ordinary 15/20 and A+ 5 across all items',()=>{
+test('explicit customer category enforces ordinary 15/25 and A+ 5 across all items',()=>{
  const rows=[{code:'a',qty:1,price:200,cost:100},{code:'b',qty:1,price:200,cost:100,brand:'GIGANT'}];
  const regular=calculate(rows,15,{customerAPlus:false});
- assert.equal(regular.out[0].effectiveTarget,'15');assert.equal(regular.out[1].effectiveTarget,'20');assertExport(regular);
+ assert.equal(regular.out[0].effectiveTarget,'15');assert.equal(regular.out[1].effectiveTarget,'25');assertExport(regular);
  assert.throws(()=>calculate(rows,7,{customerAPlus:false}),/15%/);
  const premium=calculate(rows,5,{customerAPlus:true});
  assert.equal(premium.out[0].effectiveTarget,'5');assert.equal(premium.out[1].effectiveTarget,'5');assert.equal(premium.out[1].final,107);assertExport(premium);
