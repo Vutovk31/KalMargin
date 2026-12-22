@@ -1,9 +1,9 @@
-import { calculateRow, protectedBrand, calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.4.1';
-import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.4.1';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.4.1';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.4.1';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.4.1';
-import { exportFilename } from './naming.js?v=0.4.1';
+import { calculateRow, protectedBrand, calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.4.2';
+import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.4.2';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.4.2';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.4.2';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.4.2';
+import { exportFilename } from './naming.js?v=0.4.2';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -257,7 +257,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.4.1', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.4.2', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -771,7 +771,7 @@ $('rows').innerHTML=rows.filter(r=>(r.code+' '+(r.name||'')).toLowerCase().inclu
 }
 function setMode(k,n){mode=k;value=n;draw()}
 $('rows').onchange=e=>{let i=e.target.dataset.price,r=rows[i],n=+e.target.value;if(!r)return;if(!e.target.value||n<r.min||n>r.p||(n!==r.p&&!Number.isInteger(n))){e.target.value=r.next;$('hint').textContent='Введите целую цену от '+r.min+' до '+Math.floor(r.p)+' ₽';return}let d=sum(discount)+(r.next-n)*r.q;locks[i]=n;setMode('rub',d)};
-$('rows').onclick=e=>{let i=e.target.dataset.lock;if(i==null||!rows[i])return;let r=rows[i];if(fixed(r))delete locks[i];else locks[i]=r.next;setMode('rub',sum(discount))};
+$('rows').onclick=e=>{let i=e.target.dataset.lock;if((i===null||i===undefined)||!rows[i])return;let r=rows[i];if(fixed(r))delete locks[i];else locks[i]=r.next;setMode('rub',sum(discount))};
 $('find').oninput=$('filter').onchange=table;
 for(let k of ['rub','pct','budget','slider'])$(k).oninput=()=>{let el=$(k);if(el.value===''||!el.checkValidity()&&k!=='slider'){valid=false;$('save').disabled=$('copy').disabled=true;$('status').textContent='Проверьте введённое значение.';return}setMode(k==='slider'?'rub':k,+el.value)};
 for(let k of ['floor','brand','delivery'])$(k).oninput=draw;

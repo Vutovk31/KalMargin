@@ -1,5 +1,5 @@
-import { extractOrderNumber } from './naming.js?v=0.4.1';
-import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.4.1';
+import { extractOrderNumber } from './naming.js?v=0.4.2';
+import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.4.2';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;

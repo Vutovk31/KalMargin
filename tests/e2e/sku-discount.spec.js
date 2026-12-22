@@ -11,6 +11,6 @@ for(const url of ['/','/KalMargin.html'])test('SKU price, quantity discount and 
  const pending=page.waitForEvent('download');await page.locator('#download').click();const result=XLSX.read(await readFile(await(await pending).path()),{type:'buffer'});
  expect(result.Sheets['Результат'].B2.v).toBe(150);expect(result.Sheets['Результат']['!ref']).toBe('A1:C2');expect(result.SheetNames).toContain('Проверка скидок');
  await page.locator('#sku-input-mode').selectOption('total');await page.locator('#sku-input').fill('001 100');await page.locator('#calc').click();await expect(page.locator('#discount-report')).toContainText('99 ₽');
- await page.locator('#copy').click();await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('001\t167\t');
+ await page.locator('#view-single #copy').click();await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('001\t167\t');
  await page.locator('#display-mode').check();await expect(page.locator('#nav-sku')).toBeHidden();await expect(page.locator('#sku-field')).toBeHidden();await expect(page.locator('#results')).toBeHidden();await expect(page.locator('#nav-single')).toHaveAttribute('aria-pressed','true');
 });

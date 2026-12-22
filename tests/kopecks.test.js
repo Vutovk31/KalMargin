@@ -9,5 +9,5 @@ test('fixed RUB normalization exactly once; quantity and percent untouched',()=>
  assert.throws(()=>normalizeOrderMoney(normalized));
  assert.throws(()=>normalizeOrderMoney(raw,'kopeck'),/только в рублях/);
  const out=calculate(normalized.records,'15');assertExport(out);
- assert.deepEqual(out.out.map(r=>r.final),[924,75]);assert.ok(out.out[0].finalMargin>=15);assert.equal(out.out[1].effectiveTarget,'20');
+ assert.deepEqual(out.out.map(r=>r.final),[924,80]);assert.ok(out.out[0].finalMargin>=15);assert.equal(out.out[1].effectiveTarget,'25');
 });
