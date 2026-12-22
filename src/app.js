@@ -1,9 +1,9 @@
-import { calculateRow, protectedBrand, calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.3.19';
-import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.3.19';
-import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.3.19';
-import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.3.19';
-import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.3.19';
-import { exportFilename } from './naming.js?v=0.3.19';
+import { calculateRow, protectedBrand, calculate, calculateAdditionalDiscount, calculateSkuDiscount, parseSkuRequest, exportableRows, DEFAULT_TARGET, VERSION, RULES } from './core.js?v=0.4.1';
+import { LIMITS, readWorkbook, normalizeOrderMoney } from './import.js?v=0.4.1';
+import { csv, clipboard, resultBook, fullOrderBook, fullOrderData, diagnostics } from './export.js?v=0.4.1';
+import { makeEntry, restoreEntry, listHistory, saveHistory, removeHistory, clearHistory, discountAmount } from './history.js?v=0.4.1';
+import { orderMetrics, compareScenarios, batchState, needsReview, historyOverview, workspaceTarget, scenarioPresets } from './workspace.js?v=0.4.1';
+import { exportFilename } from './naming.js?v=0.4.1';
 const $ = id => document.getElementById(id);
 const EXPORT_SEQUENCE_KEY='kalmargin.export-sequence.v1';
 let exportSequence=0;
@@ -53,7 +53,7 @@ function syncCustomerPolicy(batch=false){
   const check=$(batch?'batch-aplus':'customer-aplus'), target=$(batch?'batch-target':'target');
   target.min=check.checked?'5':'15';
   if(Number(target.value)<Number(target.min))target.value=target.min;
-  $(batch?'batch-policy':'customer-policy').textContent=check.checked?'А+: минимум 5% для всех товаров, включая ВМТ.':'Обычный клиент: минимум 15%, ВМТ — 20%.';
+  $(batch?'batch-policy':'customer-policy').textContent=check.checked?'А+: минимум 5% для всех товаров, включая ВМТ.':'Обычный клиент: минимум 15%, ВМТ, СТМ и зелёный светофор — 25%.';
 }
 function setDiscountMode(on){
   const changed=$('discount-mode').checked!==on;
@@ -257,7 +257,7 @@ function parseWorker(buffer, sheet) {
   return new Promise((resolve, reject) => {
     let active;
     try {
-      active = new Worker(new URL('./import-worker.js?v=0.3.19', import.meta.url));
+      active = new Worker(new URL('./import-worker.js?v=0.4.1', import.meta.url));
     } catch { reject(workerFailure('Фоновый обработчик Excel недоступен.')); return; }
     worker = active;
     let settled = false;
@@ -400,7 +400,7 @@ function render() {
   }
   const risky = state.out.filter(x => x.belowTarget).length;
   const warnings = state.warnings || [];
-  $('warnings').textContent = `${discount?'Без изменения / исключено':'Исключено по порогу'}: ${risky}. Эти позиции не попадут в экспорт. ${state.customerAPlus?'Клиент А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ — 20%.'} Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `${x.sourceRow?'Строка '+x.sourceRow+': ':''}${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
+  $('warnings').textContent = `${discount?'Без изменения / исключено':'Исключено по порогу'}: ${risky}. Эти позиции не попадут в экспорт. ${state.customerAPlus?'Клиент А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ, СТМ и зелёный светофор — 25%.'} Повышение цены запрещено. ` + warnings.slice(0, 30).map(x => `${x.sourceRow?'Строка '+x.sourceRow+': ':''}${x.reason}`).join('; ') + (warnings.length > 30 ? ' Остальные предупреждения — в диагностике.' : '');
   $('warnings').classList.toggle('hidden', !risky && !warnings.length);
   syncExport();
   renderTable(); $('results').classList.remove('hidden');
@@ -472,7 +472,7 @@ function batchDetails(item){
  summary.append(batchNode('h3','Итоговые показатели экспортируемых позиций'));
  for(const [label,value] of [['Сумма заказа',money(s.summary.sum)],['Себестоимость',money(s.summary.cost)],['Прибыль',money(s.summary.profit)],['Маржинальность',pct(s.summary.margin)]]){const metric=batchNode('div',undefined,'metric');metric.append(batchNode('small',label),batchNode('strong',value));metrics.append(metric);}summary.append(metrics);
  const whole=batchNode('div',undefined,'whole-card');whole.append(batchNode('strong','Весь заказ'),batchNode('p','До: '+money(m.before)+' · После: '+money(m.after)+' · Скидка: '+money(m.discount)+' · Маржа: '+(m.margin===null?'—':pct(m.margin))));
- const notice=batchNode('div','Исключено по порогу: '+m.excluded+'. '+(s.customerAPlus?'А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ — 20%.')+' Повышение цены запрещено. '+(s.warnings||[]).map(w=>w.reason).slice(0,30).join('; '),'notice');
+ const notice=batchNode('div','Исключено по порогу: '+m.excluded+'. '+(s.customerAPlus?'А+: минимум 5% для всех товаров.':'Без А+: обычные товары — 15%, ВМТ, СТМ и зелёный светофор — 25%.')+' Повышение цены запрещено. '+(s.warnings||[]).map(w=>w.reason).slice(0,30).join('; '),'notice');
  const controls=batchNode('div',undefined,'actions'),search=batchNode('input'),risk=batchNode('input'),riskLabel=batchNode('label',' Только исключённые позиции');search.type='search';search.placeholder='Поиск по коду товара';risk.type='checkbox';riskLabel.prepend(risk);controls.append(search,riskLabel);
  const count=batchNode('p');const table=batchTable(['Код товара','Цена до','Поправка цены, ₽','Цена итог / требуемая','Маржа до (%)','Маржа итог (%)','Порог маржи','Статус']);
  function rows(){table.body.replaceChildren();const filtered=s.out.filter(x=>x.code.toLowerCase().includes(search.value.toLowerCase())&&(!risk.checked||x.belowTarget));for(const x of filtered.slice(0,500))batchRow(table.body,rowValues(x),x.belowTarget);count.textContent='Найдено '+filtered.length+'; показано '+Math.min(500,filtered.length)+'. В экспорт: '+m.eligible+'.';}
@@ -727,7 +727,7 @@ function draw(){
 if(!data.length)return;
 valid=false;$('save').disabled=$('copy').disabled=true;
 try{
-for(const k of ['floor','brand','delivery'])if(!$(k).value||!$(k).checkValidity())throw Error('Проверьте пороги маржи и стоимость доставки. Минимум для товаров 15% (А+ 5%), для защищённых брендов 20%.');
+for(const k of ['floor','brand','delivery'])if(!$(k).value||!$(k).checkValidity())throw Error('Проверьте пороги маржи и стоимость доставки. Минимум для товаров 15% (А+ 5%), для защищённых товаров 25%.');
 const floor=+$('floor').value,brand=Math.max(floor,+$('brand').value),delivery=+$('delivery').value;
 rows=data.map((a,i)=>{
 let b=C.calculateRow({...a,customerAPlus:$('aplus').checked,shortened:/сокращ[её]нн/i.test(file)},C.protectedBrand(a)&&!$('aplus').checked?brand:floor);
@@ -755,7 +755,7 @@ let status=bad?'Фиксированная цена ниже нового пор
 if(below)status+=' Без снижения цены из-за порога или запаса в 1 ₽ — '+below+' поз.';
 $('status').textContent=status;$('status').className='note '+(blocked?'err':below||delta>.004||want<base-.004?'warn':'');
 $('stats').innerHTML=[['К оплате',money(after),'Было '+money(total)],['Скидка',money(taken),fmt(taken/total*100)+'% от заказа'],['Маржа заказа',fmt(margin)+'%',money(income)+' дохода'],['Можно снизить ещё',money(Math.max(0,limit-taken)),'Расчётный минимум '+money(total-limit)]].map(([a,b,c])=>'<div><label>'+a+'</label><b>'+b+'</b><small>'+c+'</small></div>').join('');
-$('ds').textContent='Доставка '+money(delivery)+($('aplus').checked?'  ·  А+ от '+fmt(floor):'  ·  Защищённые бренды от '+fmt(brand))+'%  ·  Настройки и формула';
+$('ds').textContent='Доставка '+money(delivery)+($('aplus').checked?'  ·  А+ от '+fmt(floor):'  ·  Защищённые товары от '+fmt(brand))+'%  ·  Настройки и формула';
 $('low').textContent='Зафиксировано '+money(base);$('high').textContent='Лимит '+money(limit);
 Object.assign($('slider'),{min:base,max:Math.max(base,limit),value:taken,disabled:limit<=base});
 for(let [k,n] of Object.entries({rub:taken,pct:taken/total*100,budget:after}))if(root.activeElement!==$(k))$(k).value=round(mode===k?value:n);
@@ -784,7 +784,7 @@ $('aplus').onchange=()=>{
  $('floor').min=yes?5:15;$('floor').value=yes?5:15;$('brand').disabled=yes;
  last=[];current=null;locks={};setMode('rub',0)
 };
-function start(records,name,w=[],amount=0){data=records;file=name;warnings=w;locks={};last=[];current=null;$('filter').selectedIndex=0;$('find').value='';$('delivery').value=0;$('floor').value=15;$('brand').value=20;$('brand').disabled=false;$('aplus').checked=false;$('floor').min=15;$('filename').textContent=file;error();setMode('rub',amount)}
+function start(records,name,w=[],amount=0){data=records;file=name;warnings=w;locks={};last=[];current=null;$('filter').selectedIndex=0;$('find').value='';$('delivery').value=0;$('floor').value=15;$('brand').value=25;$('brand').disabled=false;$('aplus').checked=false;$('floor').min=15;$('filename').textContent=file;error();setMode('rub',amount)}
 $('sample').onclick=()=>{seq++;$('sheet').hidden=true;start(demo,'Демонстрационный заказ',[],12500)};
 function parse(name){
 try{let x=normalizeOrderMoney(readWorkbook(XLSX,buffer,name));

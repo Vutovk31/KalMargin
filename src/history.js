@@ -1,5 +1,5 @@
-import { extractOrderNumber } from './naming.js?v=0.3.19';
-import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.3.19';
+import { extractOrderNumber } from './naming.js?v=0.4.1';
+import { calculate, calculateAdditionalDiscount, calculateSkuDiscount, assertExport, protectedBrand, exact, RULES, VERSION } from './core.js?v=0.4.1';
 export const HISTORY_LIMIT = 20;
 export const HISTORY_TTL = 7 * 24 * 60 * 60 * 1000;
 export const HISTORY_BYTES = 2 * 1024 * 1024;
@@ -12,7 +12,10 @@ export function makeEntry(state, now = Date.now()) {
   assertExport(state);
   const records = state.out.map(row => {
     const input = Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]));
-    const brand=protectedBrand(row); if(brand)input.brand=brand;
+    const brand=protectedBrand(row); if(brand==='GREEN')input.green=true;
+    else if(brand==='STM')input.stm=true;
+    else if(brand==='VMT')input.vmt=true;
+    else if(brand)input.brand=brand;
     return input;
   });
   const order = extractOrderNumber(state.file);
@@ -52,7 +55,7 @@ export function restoreEntry(entry, now = Date.now()) {
     seen.add(row.code);
   }
   assertExport(state);
-  if (state.out.length !== entry.count || state.out.filter(r => !r.belowTarget).length !== entry.eligible || state.summary.sum !== entry.summary?.sum || state.summary.before !== entry.summary?.before || state.summary.margin !== entry.summary?.margin) throw new Error('Сохранённые данные не совпадают с повторным расчётом.');
+  if (state.out.length !== entry.count || state.out.filter(r => !r.belowTarget).length !== entry.eligible || state.summary.sum !== entry.summary?.sum || state.summary.before !== entry.summary?.before || state.summary.margin !== entry.summary?.margin) throw new Error('Результат изменился при пересчёте. Загрузите исходный Excel заново для проверки действующих порогов.');
   return state;
 }
 function openDB() {

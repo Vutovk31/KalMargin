@@ -1,10 +1,10 @@
-import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.3.19';
+import { calculate, assertExport, decimal, exact, targetValue } from './core.js?v=0.4.1';
 const S=1000000n;
 export const MIN_WORKSPACE_TARGET='15';
 // UI policy only; stable calculation primitives remain unchanged.
 export function workspaceTarget(value,customerAPlus=false){
   const t=targetValue(value);
-  if(t<targetValue(customerAPlus?'5':MIN_WORKSPACE_TARGET))throw new Error(customerAPlus?'Клиент А+: минимальная маржинальность — 5% для всех товаров.':'Минимальная целевая маржинальность — 15%. Для ВМТ — не ниже 20%.');
+  if(t<targetValue(customerAPlus?'5':MIN_WORKSPACE_TARGET))throw new Error(customerAPlus?'Клиент А+: минимальная маржинальность — 5% для всех товаров.':'Минимальная целевая маржинальность — 15%. Для ВМТ, СТМ и зелёного светофора — не ниже 25%.');
   return t;
 }
 export function scenarioPresets(target,customerAPlus=false){

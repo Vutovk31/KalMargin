@@ -1,4 +1,4 @@
-export const VERSION = '0.3.19';
+export const VERSION = '0.4.1';
 export const RULES = 'whole-ruble-price-offset-brand-floor-v14-fixed-rub-plus-one';
 export const DEFAULT_TARGET = '15';
 const SCALE = 1000000n;
@@ -48,7 +48,13 @@ const brandAliases=Object.freeze({GIGANT:'GIGANT','ГИГАНТ':'GIGANT',INFORC
 const brandPattern=/(?:^|[^\p{L}\p{N}])(GIGANT|ГИГАНТ|INFORCE|ИНФОРС|KENDO|КЕНДО|GRIZZLY|ГРИЗЛИ|ГРИЗЗЛИ|AEG|RYOBI|РИОБИ|KEYANG|KIANG|КЕЯНГ|КИЯНГ|ATLET|АТЛЕТ|VOLTFACE)(?=$|[^\p{L}\p{N}])/iu;
 // SKU verified against the public KENDO product card (45107).
 export function protectedBrand(input){
-  if (/^(?:да|yes|true|1|вмт|vmt)$/i.test(String(input.vmt??'').trim())) return 'VMT';
+  const normFlag=v=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/ё/g,'е');
+  const yes=v=>/^(?:да|yes|true|истина|1|[+✓✔]|вмт|vmt|стм|stm)$/u.test(normFlag(v));
+  const green=v=>/^(?:зелен(?:ый|ая|ое)?(?: светофор| зона)?|green(?: light)?|🟢|🟩)$/u.test(normFlag(v));
+  if(yes(input.vmt))return 'VMT';
+  if(yes(input.stm))return 'STM';
+  if(yes(input.green)||[input.green,input.trafficLight,input.status,input.vmt,input.stm].some(green))return 'GREEN';
+  if([input.brand,input.brandType,input.status,input.trafficLight].some(v=>/^(вмт|vmt|стм|stm|вмт[ /]+стм|vmt[ /]+stm)$/u.test(normFlag(v))))return 'VMT';
   if(String(input.code??'').trim()==='33174768')return 'KENDO';
   if(['19604898','19603848'].includes(String(input.code??'').trim()))return 'GIGANT';
   for(const value of [input.brand,input.name]){
@@ -63,7 +69,7 @@ export function effectiveTarget(input, target) {
   const requested = targetValue(target);
   if(input.customerAPlus===true)return requested<5000000n?5000000n:requested;
   const minimum=input.customerAPlus===false?15000000n:0n;
-  const floor=protectedBrand(input)?20000000n:minimum;
+  const floor=protectedBrand(input)?25000000n:minimum;
   return requested<floor?floor:requested;
 }
 // Infer the price component excluded from margin, from the standard order export.

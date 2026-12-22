@@ -1,4 +1,4 @@
-import { ValidationError, decimal, exact } from './core.js?v=0.3.19';
+import { ValidationError, decimal, exact } from './core.js?v=0.4.1';
 export const LIMITS = { bytes: 5 * 1024 * 1024, rows: 10000, columns: 100, sheets: 20, milliseconds: 15000 };
 const aliases = { code: ['кодтовара', 'код', 'артикул'], qty: ['колво', 'количество', 'количествотовара'], price: ['ценасоскидкой', 'ценапродажи', 'ценаитог'], cost: ['закупочнаяценатовара', 'ценазакупки', 'закупочнаяцена', 'себестоимость'] };
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s._–—()%№-]+/g, '');
@@ -14,7 +14,7 @@ export function locate(rows) {
     });
     if (Object.keys(map).length === 4) {
       if (duplicates.length) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначные обязательные колонки: ' + duplicates.join(', '));
-      const optional = { status: ['статустовара'], lineTotal: ['сумма', 'суммастроки'], vmt: ['вмт', 'vmt', 'брендвмт', 'признаквмт'], name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'], originalPrice: ['ценабезскидки'], discountRub: ['скидкаруб'], discountPct: ['скидка'], sourceMargin: ['маржатовара'] };
+      const optional = { status: ['статустовара'], lineTotal: ['сумма', 'суммастроки'], vmt: ['вмт', 'vmt', 'брендвмт', 'признаквмт','вмт/стм','vmt/stm'], stm:['стм','stm','брендстм','признакстм','собственнаяторговаямарка'], brandType:['типбренда','типторговоймарки'], green:['зеленыйсветофор','признакзеленогосветофора','greenlight'], trafficLight:['светофор','светофортовара','цветсветофора','статуссветофора','trafficlight'], name: ['названиетовара', 'наименованиетовара', 'наименование', 'название'], brand: ['бренд', 'брендтовара', 'торговаямарка', 'производитель'], originalPrice: ['ценабезскидки'], discountRub: ['скидкаруб'], discountPct: ['скидка'], sourceMargin: ['маржатовара'] };
       for (const [key, names] of Object.entries(optional)) {
         const matches = (rows[r] || []).map((value, c) => names.includes(norm(value)) && (key !== 'discountPct' || String(value).includes('%')) ? c : -1).filter(c => c >= 0);
         if (matches.length > 1) throw new ValidationError('DUPLICATE_HEADER', 'Неоднозначная колонка: ' + key);
@@ -27,7 +27,7 @@ export function locate(rows) {
 }
 export function readWorkbook(XLSX, buffer, selectedSheet) {
   if (buffer.byteLength > LIMITS.bytes) throw new ValidationError('FILE_SIZE', 'Максимальный размер файла — 5 МБ');
-  const wb = XLSX.read(buffer, { type: 'array', cellFormula: true, cellHTML: false, cellStyles: false, sheetRows: LIMITS.rows + 26 });
+  const wb = XLSX.read(buffer, { type: 'array', cellFormula: true, cellHTML: false, cellStyles: true, sheetRows: LIMITS.rows + 26 });
   if (wb.SheetNames.length > LIMITS.sheets) throw new ValidationError('SHEET_LIMIT', 'Допускается не более 20 листов');
   const candidates = [];
   for (const name of wb.SheetNames) {
@@ -57,6 +57,13 @@ export function readWorkbook(XLSX, buffer, selectedSheet) {
       const cell = sh[XLSX.utils.encode_cell({ r, c })];
       formula ||= !!cell?.f;
       record[key] = row[c];
+      if ((key==='trafficLight'||key==='green') && empty(row[c])) {
+        const rgb=cell?.s?.fgColor?.rgb?.slice(-6);
+        if(rgb && /^[a-f0-9]{6}$/i.test(rgb)){
+          const [red,g,blue]=rgb.match(/../g).map(x=>parseInt(x,16));
+          if(g>=85 && g-red>=20 && g-blue>=20)record[key]='green';
+        }
+      }
       if (key === 'code' && cell?.t === 'n') record[key] = XLSX.utils.format_cell(cell);
     }
     record.code = String(record.code ?? '').trim();
