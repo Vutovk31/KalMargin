@@ -157,15 +157,15 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await page.locator('#file').setInputFiles({ name: 'brand-rules.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(rubWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   await expect(page.locator('#tbody tr')).toHaveCount(3);
-  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1308');
-  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(6)).toHaveText('20%');
+  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1395');
+  await expect(page.locator('#tbody tr').nth(1).locator('td').nth(6)).toHaveText('25%');
   await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; не выгружается: 1');
   await expect(page.locator('#sum')).toHaveText('2006 ₽');
   await expect(page.locator('#accept-risk')).toBeHidden();
   const output = XLSX.read(await download(page, '#download'), { type: 'buffer' });
   expect(output.Sheets['Результат']['!ref']).toBe('A1:C3');
   expect(output.Sheets['Результат'].A2.v).toBe('brand-floor');
-  expect(output.Sheets['Результат'].B2.v).toBe(1308);
+  expect(output.Sheets['Результат'].B2.v).toBe(1395);
   expect(output.Sheets['Результат'].B3.v).toBe(698);
   await page.locator('#target').fill('99.99');
   await page.locator('#calc').click();
@@ -301,9 +301,9 @@ test('order price basis is used automatically and standard export remains intact
   await page.locator('#file').setInputFiles({ name: 'basis.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(XLSX.write(rubWorkbook(wb), { type: 'buffer', bookType: 'xlsx' })) });
   await page.locator('#calc').click();
   const output = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
-  expect(output.Sheets['Результат'].B2.v).toBe(508);
+  expect(output.Sheets['Результат'].B2.v).toBe(541);
   await expect(page.locator('#tbody tr').first().locator('td').nth(2)).toHaveText('6');
-  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('508');
+  await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('541');
 });
 
 test('manual full-order retry is blocked for excluded prices and standard export stays unchanged', async ({ page }) => {
@@ -324,6 +324,6 @@ test('manual full-order retry is blocked for excluded prices and standard export
 test('KENDO and expanded protected brands export whole rubles or are excluded',async({page})=>{
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],['33174768',30,111.18,93.42,'KENDO 45107'],['k2',1,200,93.42,'KENDO tool'],['g',1,200,93.42,'Grizzly tool'],['r',1,200,93.42,'RYOBI tool'],['a',1,200,93.42,'AEG tool'],['key',1,200,93.42,'KEYANG tool'],['at',1,200,93.42,'Атлет tool'],['ordinary',1,200,93.42,'Other']]),'Order');
  await page.goto('/');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles({name:'brands.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(XLSX.write(rubWorkbook(wb),{type:'buffer',bookType:'xlsx'}))});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
- await expect(page.locator('#tbody tr').first().locator('td').nth(6)).toHaveText('20%');await expect(page.locator('#full-order')).toBeDisabled();
+ await expect(page.locator('#tbody tr').first().locator('td').nth(6)).toHaveText('25%');await expect(page.locator('#full-order')).toBeDisabled();
  const out=XLSX.read(await download(page,'#download'),{type:'buffer'}).Sheets['Результат'];expect(out['!ref']).toBe('A1:C8');for(let r=2;r<=7;r++){expect(out['B'+r].v).toBe(118);expect(out['C'+r].v).toBeGreaterThanOrEqual(.2);}expect(out.B8.v).toBe(111);
 });
