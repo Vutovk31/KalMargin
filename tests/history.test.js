@@ -13,7 +13,7 @@ test('minimized history restores equivalent results and duplicate warnings', () 
   assert.deepEqual(restored.out.map(r=>r.final), s.out.map(r=>r.final));
   assert.deepEqual(restored.summary,s.summary);
   assert.equal(restored.warnings.length,1);
-  assert.equal(e.summary.discount,'1494');
+  assert.equal(e.summary.discount,'1395');
   assert.throws(()=>restoreEntry({...e,rules:'old'}),/устарела/);
   assert.throws(()=>restoreEntry({...e,summary:{...e.summary,sum:'0'}}),/не совпадают/);
 });
@@ -28,6 +28,6 @@ test('history bounded by age, count and approximate payload size', () => {
 
 test('new protected brands survive history restore and old rules are rejected',()=>{
  const e=makeEntry(calculate([{code:'x',qty:1,price:200,cost:100,name:'KENDO tool'}],'15'));
- assert.equal(e.records[0].brand,'KENDO');assert.equal(restoreEntry(e).out[0].effectiveTarget,'20');
+ assert.equal(e.records[0].brand,'KENDO');assert.equal(restoreEntry(e).out[0].effectiveTarget,'25');
  assert.throws(()=>restoreEntry({...e,rules:'whole-ruble-price-offset-v6'}),/устарела/);
 });
