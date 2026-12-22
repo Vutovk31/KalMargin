@@ -117,7 +117,7 @@ test('compact desktop fits primary controls at normal scale without horizontal o
 
 test('A+ and dedicated fixed discount workspace with Excel parity',async({page,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);await page.goto('/');
- expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-sku','nav-history']);
+ expect(await page.locator('.section-nav button').evaluateAll(nodes=>nodes.map(n=>n.id))).toEqual(['nav-single','nav-mass','nav-discount','nav-sku','nav-history','nav-manage']);
  await page.locator('#nav-discount').click();await expect(page.locator('#discount-field')).toBeVisible();await expect(page.locator('#nav-discount')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#customer-aplus')).not.toBeChecked();await page.locator('#customer-aplus').check();await expect(page.locator('#target')).toHaveAttribute('min','5');
  await page.locator('#auto-download').uncheck();await page.locator('#target').fill('5');await page.locator('#discount-amount').fill('50');
@@ -129,4 +129,27 @@ test('A+ and dedicated fixed discount workspace with Excel parity',async({page,c
  const rows=XLSX.utils.sheet_to_json(result.Sheets['Результат'],{header:1,raw:false});expect(copied.split('\n').map(r=>r.split('\t'))).toEqual(Array.from(rows,(r,i)=>Array.from(r,(v,j)=>i>0&&j===2?String(v).replace('.',','):String(v))));
  await page.locator('#customer-aplus').uncheck();await expect(page.locator('#target')).toHaveValue('15');await expect(page.locator('#download')).toBeDisabled();
  await page.locator('#nav-single').click();await expect(page.locator('#discount-field')).toBeHidden();await expect(page.locator('#download')).toBeDisabled();
+});
+
+for (const url of ['/', '/KalMargin.html']) test('manage Full theme, Excel input and drop, A+ floors '+url, async ({page})=>{
+ await page.goto(url);
+ await page.locator('#nav-manage').click();
+ const m=page.locator('#km');
+ await expect(m.locator('#open')).toHaveCSS('background-color','rgb(201, 12, 35)');
+ await m.locator('#sample').click();
+ await expect(m.locator('#filename')).toHaveText('Демонстрационный заказ');
+ await m.locator('#aplus').check();
+ await expect(m.locator('#floor')).toHaveValue('5');
+ await expect(m.locator('#brand')).toBeDisabled();
+ const wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],['test-1',1,200,100,'Other']]),'Order');
+ const buffer=Buffer.from(XLSX.write(rubWorkbook(wb),{type:'buffer',bookType:'xlsx'}));
+ await m.locator('#upload').setInputFiles({name:'manage-input.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ await expect(m.locator('#rows')).toContainText('test-1');
+ await expect(m.locator('#floor')).toHaveValue('15');
+ const dt=await page.evaluateHandle(bytes=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(bytes)],'manage-drop.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return d;},Array.from(buffer));
+ await m.locator('#manage-drop').dispatchEvent('drop',{dataTransfer:dt,bubbles:true,composed:true});
+ await expect(m.locator('#filename')).toHaveText('manage-drop.xlsx');
+ await expect(m.locator('#rows')).toContainText('test-1');
+ await dt.dispose();
 });
