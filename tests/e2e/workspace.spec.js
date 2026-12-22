@@ -147,7 +147,7 @@ for (const url of ['/', '/KalMargin.html']) test('manage Full theme, Excel input
  await m.locator('#upload').setInputFiles({name:'manage-input.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
  await expect(m.locator('#rows')).toContainText('test-1');
  await expect(m.locator('#floor')).toHaveValue('15');
- const dt=await page.evaluateHandle(bytes=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(bytes)],'manage-drop.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return d;},Array.from(buffer));
+ const dt=await page.evaluateHandle(bytes=>{const d=new globalThis.DataTransfer();d.items.add(new globalThis.File([new Uint8Array(bytes)],'manage-drop.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));return d;},Array.from(buffer));
  await m.locator('#manage-drop').dispatchEvent('drop',{dataTransfer:dt,bubbles:true,composed:true});
  await expect(m.locator('#filename')).toHaveText('manage-drop.xlsx');
  await expect(m.locator('#rows')).toContainText('test-1');
