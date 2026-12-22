@@ -15,7 +15,7 @@ test('minimized history restores equivalent results and duplicate warnings', () 
   assert.equal(restored.warnings.length,1);
   assert.equal(e.summary.discount,'1395');
   assert.throws(()=>restoreEntry({...e,rules:'old'}),/устарела/);
-  assert.throws(()=>restoreEntry({...e,summary:{...e.summary,sum:'0'}}),/не совпадают/);
+  assert.throws(()=>restoreEntry({...e,summary:{...e.summary,sum:'0'}}),/Результат изменился при пересчёте/);
 });
 test('history bounded by age, count and approximate payload size', () => {
   const now=Date.now();
