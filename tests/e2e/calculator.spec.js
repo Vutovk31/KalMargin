@@ -37,7 +37,7 @@ for (const ext of ['xlsx', 'xls']) test(`offline ${ext} import, typed XLSX, CSV 
   expect(wb.Sheets['Результат'].A2.f).toBeUndefined();
   const csv = (await download(page, '#csv')).toString('utf8');
   for (const [i, line] of csv.split('\r\n').slice(1).entries()) expect(line.split(';')[1]).toBe('"' + expected[i] + '"');
-  await page.locator('#copy').click();
+  await page.locator('#view-single #copy').click();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   for (const [i, line] of clipboard.split('\n').slice(1).entries()) expect(line.split('\t')[1]).toBe(String(expected[i]));
   expect(clipboard).not.toContain('SUM'); expect(clipboard).not.toContain('loss');
@@ -59,7 +59,7 @@ test('manual target retained on file selection; reset restores 15; template reim
   await upload(page);
   await expect(page.locator('#target')).toHaveValue('20');
   await expect(page.locator('#tbody tr').first().locator('td').nth(3)).toHaveText('620');
-  await page.locator('#reset').click();
+  await page.locator('#view-single #reset').click();
   await expect(page.locator('#target')).toHaveValue('15');
   await expect(page.locator('#calc')).toBeDisabled();
   await expect(page.locator('#results')).toBeHidden();
@@ -75,26 +75,26 @@ test('invalid import and changed target invalidate previous exports; diagnostics
   await page.locator('#target').fill('99.999');
   await expect(page.locator('#results')).toBeHidden();
   await page.locator('#calc').click();
-  await expect(page.locator('#error')).toContainText('Маржинальность');
+  await expect(page.locator('#view-single #error')).toContainText('Маржинальность');
   await page.locator('#target').fill('15');
   await upload(page, 'synthetic-invalid.xlsx');
-  await expect(page.locator('#error')).toContainText('Ошибок: 2');
+  await expect(page.locator('#view-single #error')).toContainText('Ошибок: 2');
   await expect(page.locator('#results')).toBeHidden();
   await page.locator('#diagnostics-details summary').click();
   const report = JSON.parse((await download(page, '#report')).toString());
   expect(report.rejected).toBe(2); expect(report.errors[0].code).toBe('PRICE_BELOW_RUBLE');
   expect(report).not.toHaveProperty('rows');
   await page.locator('#file').setInputFiles({ name: 'bad.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not excel') });
-  await page.locator('#calc').click(); await expect(page.locator('#error')).toContainText('Не найдены колонки');
+  await page.locator('#calc').click(); await expect(page.locator('#view-single #error')).toContainText('Не найдены колонки');
 });
 test('multiple sheets are explicit and formula cached values refused', async ({ page }) => {
   await page.goto('/'); await upload(page, 'synthetic-multiple.xlsx');
   await expect(page.locator('#sheet-field')).toBeVisible();
   await expect(page.locator('#results')).toBeHidden();
-  await page.locator('#sheet').selectOption('Другой');
+  await page.locator('#view-single #sheet').selectOption('Другой');
   await page.locator('#calc').click(); await expect(page.locator('#tbody')).toContainText('other');
   await upload(page, 'synthetic-formula.xlsx');
-  await expect(page.locator('#error')).toContainText('FORMULA');
+  await expect(page.locator('#view-single #error')).toContainText('FORMULA');
   await expect(page.locator('#results')).toBeHidden();
 });
 test('local module failure is recoverable', async ({ page }) => {
@@ -102,7 +102,7 @@ test('local module failure is recoverable', async ({ page }) => {
   await page.route('**/vendor/xlsx-0.18.5.min.js', r => blocked ? r.abort() : r.continue());
   await page.goto('/'); await expect(page.locator('#retry')).toBeVisible();
   blocked = false; await page.locator('#retry').click();
-  await expect(page.locator('#status')).toContainText('готов');
+  await expect(page.locator('#view-single #status')).toContainText('готов');
   await upload(page); await expect(page.locator('#results')).toBeVisible();
 });
 test('malicious-looking SKU and sheet name are rendered only as text', async ({ page }) => {
@@ -124,7 +124,7 @@ test('stalled worker times out and allows a retry', async ({ page }) => {
   await workerRequest;
   await expect(page.locator('#calc-progress')).toHaveText('Обработка Excel…');
   await page.clock.fastForward(15001);
-  await expect(page.locator('#error')).toContainText('Превышено время');
+  await expect(page.locator('#view-single #error')).toContainText('Превышено время');
   await expect(page.locator('#calc')).toBeEnabled();
   await page.unroute('**/src/import-worker.js*');
   await page.locator('#calc').click();
@@ -160,18 +160,18 @@ test('brand-specific floors and exclusions appear in table, XLSX and totals', as
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(3)).toHaveText('1395');
   await expect(page.locator('#tbody tr').nth(1).locator('td').nth(6)).toHaveText('25%');
   await expect(page.locator('#visible-count')).toContainText('В экспорт: 2; не выгружается: 1');
-  await expect(page.locator('#sum')).toHaveText('2006 ₽');
+  await expect(page.locator('#sum')).toHaveText('2139 ₽');
   await expect(page.locator('#accept-risk')).toBeHidden();
   const output = XLSX.read(await download(page, '#download'), { type: 'buffer' });
   expect(output.Sheets['Результат']['!ref']).toBe('A1:C3');
   expect(output.Sheets['Результат'].A2.v).toBe('brand-floor');
   expect(output.Sheets['Результат'].B2.v).toBe(1395);
-  expect(output.Sheets['Результат'].B3.v).toBe(698);
+  expect(output.Sheets['Результат'].B3.v).toBe(744);
   await page.locator('#target').fill('99.99');
   await page.locator('#calc').click();
   await expect(page.locator('#download')).toBeDisabled();
   await expect(page.locator('#csv')).toBeDisabled();
-  await expect(page.locator('#copy')).toBeDisabled();
+  await expect(page.locator('#view-single #copy')).toBeDisabled();
   await expect(page.locator('#sum')).toHaveText('0 ₽');
 });
 
@@ -194,7 +194,7 @@ test('duplicate SKU requires confirmation before automatic export; new target cl
   expect(output.Sheets['Результат'].B3.v).toBe(60);
   await page.locator('#target').fill('20');
   await expect(page.locator('#download')).toBeDisabled();
-  await expect(page.locator('#copy')).toBeDisabled();
+  await expect(page.locator('#view-single #copy')).toBeDisabled();
   await expect(page.locator('#results')).toBeHidden();
 });
 
@@ -217,7 +217,7 @@ test('persistent export preferences survive reload/reset; disabling approval res
   const result = XLSX.read(await readFile(await (await pending).path()), { type: 'buffer' });
   expect(result.Sheets['Результат'].B2.v).toBe(60);
   await expect(page.locator('#accept-risk')).toBeHidden();
-  await page.locator('#reset').click();
+  await page.locator('#view-single #reset').click();
   await expect(page.locator('#auto-approve')).toBeChecked();
   await page.locator('#auto-download').uncheck();
   await page.locator('#auto-approve').uncheck();
@@ -233,9 +233,9 @@ test('persistent export preferences survive reload/reset; disabling approval res
   await download(page, '#download');
   await page.locator('#auto-approve').check();
   await upload(page, 'synthetic-invalid.xlsx');
-  await expect(page.locator('#error')).toContainText('Ошибок: 2');
+  await expect(page.locator('#view-single #error')).toContainText('Ошибок: 2');
   await expect(page.locator('#download')).toBeDisabled();
-  await expect(page.locator('#copy')).toBeDisabled();
+  await expect(page.locator('#view-single #copy')).toBeDisabled();
 });
 
 test('legacy saved reserve and price-only settings are ignored; fifty exact-threshold rows export with +1 buffer', async ({ page }) => {
@@ -245,7 +245,7 @@ test('legacy saved reserve and price-only settings are ignored; fifty exact-thre
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['Код товара', 'Кол-во', 'Цена со скидкой', 'Закупочная цена товара', 'Название товара'],
-    ...Array.from({ length: 50 }, (_, i) => ['sku-' + i, 1, 101, i % 2 ? 80 : 85, i % 2 ? 'GIGANT' : 'Other'])
+    ...Array.from({ length: 50 }, (_, i) => ['sku-' + i, 1, 101, i % 2 ? 75 : 85, i % 2 ? 'GIGANT' : 'Other'])
   ]), 'Order');
   await page.goto('/');
   await expect(page.locator('#reserve')).toHaveCount(0);
@@ -259,7 +259,7 @@ test('legacy saved reserve and price-only settings are ignored; fifty exact-thre
   expect(output.Sheets['Результат']['!ref']).toBe('A1:C51');
   for (let r = 2; r <= 51; r++) expect(output.Sheets['Результат']['B' + r].v).toBe(101);
   await expect(page.locator('#download')).toBeEnabled();
-  await page.locator('#target').fill('25');
+  await page.locator('#target').fill('26');
   await page.locator('#calc').click();
   await expect(page.locator('#export-note')).toContainText('В экспорт: 0 из 50');
   await expect(page.locator('#show-excluded')).toBeVisible();
@@ -325,5 +325,5 @@ test('KENDO and expanded protected brands export whole rubles or are excluded',a
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],['33174768',30,111.18,93.42,'KENDO 45107'],['k2',1,200,93.42,'KENDO tool'],['g',1,200,93.42,'Grizzly tool'],['r',1,200,93.42,'RYOBI tool'],['a',1,200,93.42,'AEG tool'],['key',1,200,93.42,'KEYANG tool'],['at',1,200,93.42,'Атлет tool'],['ordinary',1,200,93.42,'Other']]),'Order');
  await page.goto('/');await page.locator('#auto-download').uncheck();await page.locator('#file').setInputFiles({name:'brands.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from(XLSX.write(rubWorkbook(wb),{type:'buffer',bookType:'xlsx'}))});await page.locator('#calc').click();await expect(page.locator('#results')).toBeVisible();
  await expect(page.locator('#tbody tr').first().locator('td').nth(6)).toHaveText('25%');await expect(page.locator('#full-order')).toBeDisabled();
- const out=XLSX.read(await download(page,'#download'),{type:'buffer'}).Sheets['Результат'];expect(out['!ref']).toBe('A1:C8');for(let r=2;r<=7;r++){expect(out['B'+r].v).toBe(118);expect(out['C'+r].v).toBeGreaterThanOrEqual(.2);}expect(out.B8.v).toBe(111);
+ const out=XLSX.read(await download(page,'#download'),{type:'buffer'}).Sheets['Результат'];expect(out['!ref']).toBe('A1:C8');for(let r=2;r<=7;r++){expect(out['B'+r].v).toBe(126);expect(out['C'+r].v).toBeGreaterThanOrEqual(.25);}expect(out.B8.v).toBe(111);
 });
