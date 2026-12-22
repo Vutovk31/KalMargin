@@ -19,8 +19,8 @@ for (const entry of ['/', '/KalMargin.html']) {
     const result=XLSX.read(await readFile(await (await pending).path()),{type:'buffer'}).Sheets['Результат'];
     expect(result.A2.v).toBe('SYNTH-P0');
     expect(result.B2.v).toBe(119);
-    await expect(page.locator('#copy')).toBeEnabled();
-    await page.locator('#copy').click();
+    await expect(page.locator('#view-single #copy')).toBeEnabled();
+    await page.locator('#view-single #copy').click();
     await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain('SYNTH-P0\t119\t');
   });
 }
