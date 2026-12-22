@@ -83,10 +83,10 @@ test('brand names survive workbook import; all export channels exclude below-flo
   assert.equal(state.errors.length, 0);
   const output = XLSX.read(XLSX.write(resultBook(XLSX, state), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   const rows = XLSX.utils.sheet_to_json(output.Sheets['Результат'], { header: 1 });
-  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1308], ['explicit', 698], ['=safe', 60]]);
+  assert.deepEqual(Array.from(rows.slice(1), r => Array.from(r).slice(0, 2)), [['protected', 1395], ['explicit', 744], ['=safe', 60]]);
   assert.match(csv(state), /'=safe/);
   for (const text of [csv(state), clipboard(state, XLSX)]) { assert.ok(!text.includes('ordinary')); assert.ok(!text.includes('below')); }
-  for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.2)); }
+  for (const row of rows.slice(1)) { assert.ok(Number.isInteger(row[1])); assert.ok(row[2] >= (row[0] === '=safe' ? 0.15 : 0.25)); }
   const empty = calculate([{ code: 'none', qty: 1, price: 100, cost: 90 }], '15');
   for (const fn of [csv, x => clipboard(x, XLSX), x => resultBook(XLSX, x)]) assert.throws(() => fn(empty), /Нет товаров/);
   assert.equal(empty.summary.sum, '0');
@@ -97,7 +97,7 @@ test('standard workbook restores three columns and summary; numeric integer pric
   const wb = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   assert.deepEqual(Array.from(wb.SheetNames), ['Результат', 'Сводка']);
   assert.equal(wb.Sheets['Результат']['!ref'], 'A1:C2');
-  assert.equal(wb.Sheets['Результат'].B2.v, 5695);
+  assert.equal(wb.Sheets['Результат'].B2.v, 6074);
   assert.equal(wb.Sheets['Результат'].B2.t, 'n');
   assert.equal(wb.Sheets['Результат'].A2.v, '00123');
 });
@@ -113,7 +113,7 @@ test('standard order columns are imported; adjusted whole price survives actual 
   const s = calculate(imported.records, '15');
   assert.equal(s.errors.length, 0); assert.equal(s.out[1].priceOffset, '6');
   const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
-  assert.equal(output.Sheets['Результат'].B2.v, 508); assert.equal(output.Sheets['Результат'].B3.v, 508);
+  assert.equal(output.Sheets['Результат'].B2.v, 541); assert.equal(output.Sheets['Результат'].B3.v, 541);
   assert.equal(output.Sheets['Результат'].B2.t, 'n');
 });
 
@@ -124,7 +124,7 @@ test('legacy XLSX export schema stays fixed even when internal summary gains fie
   const output = XLSX.read(XLSX.write(resultBook(XLSX, s), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
   assert.deepEqual(Array.from(output.SheetNames), ['Результат', 'Сводка']);
   assert.equal(output.Sheets['Результат']['!ref'], 'A1:C2');
-  assert.equal(output.Sheets['Результат'].B2.v, 508);
+  assert.equal(output.Sheets['Результат'].B2.v, 541);
   assert.equal(output.Sheets['Сводка']['!ref'], 'A1:B8');
   assert.deepEqual(Array.from(XLSX.utils.sheet_to_json(output.Sheets['Сводка'], { header: 1 }), r => r[0]), ['Показатель', 'Цель, %', 'sum', 'cost', 'profit', 'before', 'beforeProfit', 'margin']);
 });
