@@ -7,7 +7,7 @@ for(const offline of [false,true])test('fixed RUB contract: '+(offline?'offline 
  if(offline)await context.setOffline(true);
  await page.goto(offline?pathToFileURL(process.cwd()+'/dist/KalMargin.html').href:'/');
  await expect(page.locator('#money-unit,#batch-money-unit')).toHaveCount(0);
- await expect(page.locator('header h1')).toContainText('0.3.19');
+ await expect(page.locator('header h1')).toContainText('0.4.2');
  const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
  ['Код товара','Кол-во','Цена со скидкой','Закупочная цена товара','Название товара'],
@@ -20,7 +20,7 @@ for(const offline of [false,true])test('fixed RUB contract: '+(offline?'offline 
  await page.locator('#file').setInputFiles(file);await page.locator('#calc').click();
  await expect(page.locator('#results')).toBeVisible();
  const single=await read('#download');
- expect(single.B2.v).toBe(924);expect(single.B2.t).toBe('n');expect(single.C2.v).toBeGreaterThanOrEqual(.15);expect(single.B3.v).toBe(75);expect(single.C3.v).toBeGreaterThanOrEqual(.2);expect(single['!ref']).toBe('A1:C3');
+ expect(single.B2.v).toBe(924);expect(single.B2.t).toBe('n');expect(single.C2.v).toBeGreaterThanOrEqual(.15);expect(single.B3.v).toBe(80);expect(single.C3.v).toBeGreaterThanOrEqual(.25);expect(single['!ref']).toBe('A1:C3');
  await page.locator('#nav-mass').click();await page.locator('#batch-files').setInputFiles(file);await page.locator('#batch-run').click();
  await expect(page.locator('#batch-status')).toContainText('Готово: 1 из 1');
  const batch=await read('#batch-list button:text-is("Excel")');expect(batch.B2.v).toBe(single.B2.v);expect(batch.B3.v).toBe(single.B3.v);expect(batch['!ref']).toBe(single['!ref']);expect(errors).toEqual([]);
