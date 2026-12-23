@@ -22,7 +22,7 @@ await page.locator('.compact-policy').first().waitFor();
 const lite=page.locator('#display-mode');if(await lite.isChecked())await lite.uncheck();
 for(const name of ['single','mass','discount','sku','history','manage']){
 await page.locator('#nav-'+name).click();
-if(name==='manage'){await page.locator('#km').locator('#sample').click();await page.locator('#km').locator('.compact-expand').first().click();await page.locator('#km').locator('[data-price]').first().waitFor();}
+if(name==='manage'){await page.locator('#km').locator('#sample').click();const groups=page.locator('#km').getByLabel('Группа товаров');await groups.selectOption('25');await groups.selectOption('all');await page.locator('#km').locator('.compact-expand').first().click();await page.locator('#km').locator('[data-price]').first().waitFor();}
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=globalThis.innerWidth+1),'overflow '+width+' '+name);
 }
 await lite.check();assert(await page.locator('#nav-manage').isHidden());
