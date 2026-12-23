@@ -1,0 +1,33 @@
+name: SidePanel package
+on:
+  push:
+    branches: [fix/kalmargin-0.5.0-sidepanel]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/build-extension.js
+      - run: |
+          cd dist-extension
+          zip -qr ../KalMargin_SidePanel_0.5.1_SP07.zip .
+          cd ..
+          sha256sum KalMargin_SidePanel_0.5.1_SP07.zip > SHA256SUMS
+          cat SHA256SUMS
+      - run: |
+          unzip -t KalMargin_SidePanel_0.5.1_SP07.zip
+          unzip -Z1 KalMargin_SidePanel_0.5.1_SP07.zip | grep -x manifest.json
+          node --check dist-extension/compact.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/sidepanel-smoke.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KalMargin-SidePanel-0.5.1-SP07-Install
+          path: dist-extension/
