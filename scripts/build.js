@@ -1,4 +1,5 @@
 import { cpSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeStandalone } from './standalone.js';
 const expected = readFileSync('vendor/SHA256SUMS', 'utf8').trim().split(/\s+/)[0];
@@ -10,4 +11,6 @@ rmSync('dist', { recursive: true, force: true }); mkdirSync('dist');
 for (const file of ['index.html', 'src', 'vendor']) cpSync(file, 'dist/' + file, { recursive: true });
 writeStandalone(html,readFileSync('vendor/xlsx-0.18.5.min.js','utf8'));
 if(!readFileSync('KalMargin.html').equals(readFileSync('dist/KalMargin.html')))throw new Error('Published standalone HTML differs from generated build');
+execFileSync(process.execPath,['scripts/build-extension.js','--web'],{stdio:'inherit'});
+execFileSync('zip',['-qr','../dist/KalMargin-SidePanel.zip','.'],{cwd:'dist-extension'});
 console.log('Static build complete; local dependency SHA-256 verified.');
