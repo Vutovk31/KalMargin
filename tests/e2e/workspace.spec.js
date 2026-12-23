@@ -85,7 +85,7 @@ test('standalone HTML processes Excel without external assets',async({page})=>{
 });
 
 test('online calculator offers standalone HTML download in separate sidebar block',async({page})=>{
- await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.4.2');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
+ await page.goto('/');const link=page.locator('#download-local-html');await expect(link).toBeVisible();const pending=page.waitForEvent('download');await link.click();const download=await pending;expect(download.suggestedFilename()).toBe('KalMargin.html');const html=await readFile(await download.path(),'utf8');expect(html).toContain('Локальная версия');expect(html).toContain('v0.4.3');expect(html).not.toContain('<script src="vendor/');expect(html).toContain('data:application/javascript;base64,');
 });
 
 test('batch auto exports and assumptions need separate approval even with auto approval',async({page})=>{
@@ -135,6 +135,8 @@ for (const url of ['/', '/KalMargin.html']) test('manage Full theme, Excel input
  await page.goto(url);
  await page.locator('#nav-manage').click();
  const m=page.locator('#km');
+ await expect(m.locator('.manage-upload')).toHaveCSS('background-color','rgb(255, 255, 255)');
+ await expect(m.locator('#manage-drop')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
  await expect(m.locator('#open')).toHaveCSS('background-color','rgb(201, 12, 35)');
  await m.locator('#sample').click();
  await expect(m.locator('#filename')).toHaveText('Демонстрационный заказ');
