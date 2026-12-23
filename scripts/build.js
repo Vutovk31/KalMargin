@@ -17,7 +17,7 @@ execFileSync(process.execPath,['scripts/build-extension.js','--web'],{stdio:'inh
 execFileSync('zip',['-qr','../dist/KalMargin-SidePanel.zip','.'],{cwd:'dist-extension'});
 const links='<section class="local-version" aria-label="Компактный режим"><strong>Компактный режим</strong><a id="open-compact" class="btn ghost" href="./compact.html" target="_blank" rel="noopener">Открыть боковую панель</a><a class="btn ghost" href="./KalMargin-SidePanel.zip" download>Скачать расширение</a></section>';
 const site=readFileSync('dist/index.html','utf8');
-writeFileSync('dist/index.html',site.replace('</aside>',links+'</aside>').replace('</body>','<script src="site-panel.js"></script></body>'));
+writeFileSync('dist/index.html',site.replace('</head>','<link rel="icon" href="icons/icon-32.png"></head>').replace('</aside>',links+'</aside>').replace('</body>','<script src="site-panel.js"></script></body>'));
 writeFileSync('dist/site-panel.js', "document.getElementById('open-compact').addEventListener('click',event=>{event.preventDefault();window.open('./compact.html','_blank','popup,width=400,height=850,noopener');});");
 for(const path of ['dist/index.html','dist/compact.html','dist/KalMargin.html','dist-extension/index.html']){
  const output=readFileSync(path,'utf8');
