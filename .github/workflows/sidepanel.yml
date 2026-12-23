@@ -23,7 +23,5 @@ jobs:
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: KalMargin-SidePanel-SP01
-          path: |
-            KalMargin_SidePanel_0.5.0_SP01.zip
-            SHA256SUMS
+          name: KalMargin-SidePanel-Install
+          path: dist-extension/
