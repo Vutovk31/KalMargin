@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeStandalone } from './standalone.js';
@@ -13,4 +13,7 @@ writeStandalone(html,readFileSync('vendor/xlsx-0.18.5.min.js','utf8'));
 if(!readFileSync('KalMargin.html').equals(readFileSync('dist/KalMargin.html')))throw new Error('Published standalone HTML differs from generated build');
 execFileSync(process.execPath,['scripts/build-extension.js','--web'],{stdio:'inherit'});
 execFileSync('zip',['-qr','../dist/KalMargin-SidePanel.zip','.'],{cwd:'dist-extension'});
+const links='<section class="local-version" aria-label="Компактный режим"><strong>Компактный режим</strong><a class="btn ghost" href="./compact.html" target="_blank" rel="noopener">Открыть боковую панель</a><a class="btn ghost" href="./KalMargin-SidePanel.zip" download>Скачать расширение</a></section>';
+const site=readFileSync('dist/index.html','utf8');
+writeFileSync('dist/index.html',site.replace('</aside>',links+'</aside>'));
 console.log('Static build complete; local dependency SHA-256 verified.');
