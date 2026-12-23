@@ -17,15 +17,17 @@ jobs:
       - run: node scripts/build-extension.js
       - run: |
           cd dist-extension
-          zip -qr ../KalMargin_SidePanel_0.5.1_SP03.zip .
+          zip -qr ../KalMargin_SidePanel_0.5.1_SP04.zip .
           cd ..
-          sha256sum KalMargin_SidePanel_0.5.1_SP03.zip > SHA256SUMS
+          sha256sum KalMargin_SidePanel_0.5.1_SP04.zip > SHA256SUMS
           cat SHA256SUMS
       - run: |
-          unzip -t KalMargin_SidePanel_0.5.1_SP03.zip
-          unzip -Z1 KalMargin_SidePanel_0.5.1_SP03.zip | grep -x manifest.json
+          unzip -t KalMargin_SidePanel_0.5.1_SP04.zip
+          unzip -Z1 KalMargin_SidePanel_0.5.1_SP04.zip | grep -x manifest.json
           node --check dist-extension/compact.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/sidepanel-smoke.js
       - uses: actions/upload-artifact@v4
         with:
-          name: KalMargin-SidePanel-0.5.1-SP03-Install
+          name: KalMargin-SidePanel-0.5.1-SP04-Install
           path: dist-extension/
