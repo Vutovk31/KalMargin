@@ -1,8 +1,11 @@
 import {chromium} from 'playwright';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import assert from 'node:assert/strict';
+import {expect} from '@playwright/test';
+import {XLSX} from './xlsx.js';
+import {fixtureRub} from '../tests/e2e/kopeck-fixtures.js';
 const dir=mkdtempSync(join(tmpdir(),'km-panel-'));
 const ext=resolve('dist-extension');
 let ctx;
@@ -25,5 +28,25 @@ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=globalThis.
 await lite.check();assert(await page.locator('#nav-manage').isHidden());
 console.log('PASS viewport',width,'height',await page.locator('#calculator').evaluate(e=>e.getBoundingClientRect().height));
 }
+await page.setViewportSize({width:400,height:850});
+await page.goto('chrome-extension://'+id+'/index.html');
+const lite=page.locator('#display-mode');if(await lite.isChecked())await lite.uncheck();
+await page.locator('#nav-single').click();
+await page.locator('#auto-download').uncheck();
+const worker=page.waitForEvent('worker',w=>w.url().includes('import-worker.js'));
+await page.locator('#file').setInputFiles(await fixtureRub('fixtures/synthetic-order.xlsx'));
+await page.locator('#calc').click();
+await worker;
+await expect(page.locator('#results')).toBeVisible();
+const pending=page.waitForEvent('download');
+await page.locator('#download').click();
+const download=await pending;
+const wb=XLSX.read(readFileSync(await download.path()),{type:'buffer'});
+assert(wb.Sheets['Результат']);
+await page.locator('#view-single #copy').click();
+await expect(page.locator('#export-note')).toContainText('скопирован');
+const copied=await page.evaluate(()=>navigator.clipboard.readText());
+assert(copied.includes('\t'));
+console.log('PASS MV3 Worker import export clipboard');
 assert.deepEqual(errors,[]);
 }finally{await ctx?.close();rmSync(dir,{recursive:true,force:true})}
