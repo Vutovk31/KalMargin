@@ -20,7 +20,7 @@ const lite=page.locator('#display-mode');if(await lite.isChecked())await lite.un
 for(const name of ['single','mass','discount','sku','history','manage']){
 await page.locator('#nav-'+name).click();
 if(name==='manage'){await page.locator('#km').locator('#sample').click();await page.locator('#km').locator('.compact-expand').first().click();await page.locator('#km').locator('[data-price]').first().waitFor();}
-assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+width+' '+name);
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=globalThis.innerWidth+1),'overflow '+width+' '+name);
 }
 await lite.check();assert(await page.locator('#nav-manage').isHidden());
 console.log('PASS viewport',width,'height',await page.locator('#calculator').evaluate(e=>e.getBoundingClientRect().height));
