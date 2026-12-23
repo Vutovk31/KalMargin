@@ -136,7 +136,7 @@ for (const url of ['/', '/KalMargin.html']) test('manage Full theme, Excel input
  await page.locator('#nav-manage').click();
  const m=page.locator('#km');
  await expect(m.locator('.manage-upload')).toHaveCSS('background-color','rgb(255, 255, 255)');
- await expect(m.locator('#manage-drop')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+ await expect(m.locator('#manage-drop')).toHaveCSS('background-image',/linear-gradient/);
  await expect(m.locator('#open')).toHaveCSS('background-color','rgb(201, 12, 35)');
  await m.locator('#sample').click();
  await expect(m.locator('#filename')).toHaveText('Демонстрационный заказ');
