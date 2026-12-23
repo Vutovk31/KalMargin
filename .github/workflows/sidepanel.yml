@@ -1,7 +1,7 @@
 name: SidePanel package
 on:
   push:
-    branches: [fix/kalmargin-0.5.0-sidepanel]
+    branches: ['fix/kalmargin-*']
 permissions:
   contents: read
 jobs:
@@ -17,17 +17,18 @@ jobs:
       - run: node scripts/build-extension.js
       - run: |
           cd dist-extension
-          zip -qr ../KalMargin_SidePanel_0.5.1_SP07.zip .
+          zip -qr ../KalMargin-SidePanel.zip .
           cd ..
-          sha256sum KalMargin_SidePanel_0.5.1_SP07.zip > SHA256SUMS
+          sha256sum KalMargin-SidePanel.zip > SHA256SUMS
           cat SHA256SUMS
       - run: |
-          unzip -t KalMargin_SidePanel_0.5.1_SP07.zip
-          unzip -Z1 KalMargin_SidePanel_0.5.1_SP07.zip | grep -x manifest.json
+          unzip -t KalMargin-SidePanel.zip
+          unzip -Z1 KalMargin-SidePanel.zip | grep -x manifest.json
           node --check dist-extension/compact.js
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const m=JSON.parse(fs.readFileSync("dist-extension/manifest.json")); assert.equal(m.version,JSON.parse(fs.readFileSync("version.json")).version); for(const n of [16,32,48,128]){const b=fs.readFileSync("dist-extension/"+m.icons[n]);assert.equal(b.readUInt32BE(0),0x89504e47);assert.equal(b.readUInt32BE(16),n);assert.equal(b.readUInt32BE(20),n)} console.log("PASS VKm PNG dimensions and manifest version")'
       - run: npx playwright install --with-deps chromium
       - run: node scripts/sidepanel-smoke.js
       - uses: actions/upload-artifact@v4
         with:
-          name: KalMargin-SidePanel-0.5.1-SP07-Install
+          name: KalMargin-SidePanel-Install
           path: dist-extension/
