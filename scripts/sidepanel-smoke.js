@@ -52,7 +52,7 @@ const wb=XLSX.read(readFileSync(await download.path()),{type:'buffer'});
 assert(wb.Sheets['Результат']);
 console.log('MV3 stage: clipboard');
 await page.bringToFront();
-await ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin:'chrome-extension://'+id});
+await ctx.grantPermissions(['clipboard-read','clipboard-write']);
 console.log('MV3 clipboard: permissions granted');
 await page.locator('#view-single #copy').click();
 await expect(page.locator('#export-note')).toContainText('скопирован');
